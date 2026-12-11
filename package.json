@@ -1,0 +1,45 @@
+{
+  "name": "bleemy",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port=3001 --host=0.0.0.0",
+    "dev:worker": "wrangler dev --port=8788",
+    "dev:saas": "wrangler dev --config wrangler.saas.jsonc --port=8788",
+    "build": "vite build",
+    "preview": "vite preview",
+    "clean": "rm -rf dist",
+    "lint": "tsc --noEmit && tsc -p tsconfig.worker.json --noEmit",
+    "db:migrate:local": "wrangler d1 migrations apply DB --local",
+    "db:migrate:remote": "wrangler d1 migrations apply DB --remote",
+    "db:seed:sample": "node scripts/seed-sample-orders.mjs",
+    "deploy": "vite build && wrangler deploy",
+    "deploy:saas": "vite build && wrangler deploy --config wrangler.saas.jsonc",
+    "fleet:provision": "node deploy/provision.mjs",
+    "fleet:rollout": "node deploy/rollout.mjs",
+    "fleet:canary": "node deploy/rollout.mjs --ring canary"
+  },
+  "dependencies": {
+    "drizzle-orm": "^0.45.4",
+    "hono": "^5.0.0",
+    "lucide-react": "^0.546.0",
+    "react": "^19.0.1",
+    "react-dom": "^19.0.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261207.1",
+    "@tailwindcss/vite": "^4.3.3",
+    "@types/node": "^22.14.0",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.1.1",
+    "drizzle-kit": "^0.31.11",
+    "tailwindcss": "^4.3.3",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.0",
+    "vite-plugin-pwa": "^2.0.0",
+    "wrangler": "^4.172.1"
+  }
+}

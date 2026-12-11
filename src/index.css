@@ -1,0 +1,262 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-display: "Bricolage Grotesque", "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+}
+
+:root,
+[data-theme="obsidian"] {
+  --theme-page: #FFFFFF;
+  --theme-rail: #F8F9FA;
+  --theme-rail-hover: #F1F2F4;
+  --theme-card: #F4F4F5;
+  --theme-card-hover: #ECECEE;
+  --theme-tint: #ECFDF5;
+  --theme-tint-hover: #D1FAE5;
+  --theme-border: #E4E4E7;
+  --theme-border-strong: #D4D4D8;
+  --theme-divider: #E4E4E7;
+  --theme-primary: #18181B;
+  --theme-primary-hover: #09090B;
+  --theme-primary-soft: #059669;
+  --theme-banner-end: #27272A;
+  --theme-badge: #059669;
+  --theme-ink: #18181B;
+  --theme-muted: #52525B;
+  --theme-subtle: #71717A;
+  --theme-shadow: rgba(24, 24, 27, 0.24);
+}
+
+[data-theme="matcha"] {
+  --theme-page: #FFFFFF;
+  --theme-rail: #F4F5F3;
+  --theme-rail-hover: #EAECE8;
+  --theme-card: #F4F5F3;
+  --theme-card-hover: #EBF2EE;
+  --theme-tint: #E7F2EC;
+  --theme-tint-hover: #D5E9DE;
+  --theme-border: #E6E9E5;
+  --theme-border-strong: #D4E2DA;
+  --theme-divider: #D6DDD8;
+  --theme-primary: #14533C;
+  --theme-primary-hover: #0E3D2C;
+  --theme-primary-soft: #2D7A5B;
+  --theme-banner-end: #247557;
+  --theme-badge: #D97706;
+  --theme-ink: #181C19;
+  --theme-muted: #5E6660;
+  --theme-subtle: #7A827C;
+  --theme-shadow: rgba(20, 83, 60, 0.34);
+}
+
+[data-theme="cobalt"] {
+  --theme-page: #FFFFFF;
+  --theme-rail: #F3F6FA;
+  --theme-rail-hover: #E7EEF7;
+  --theme-card: #F3F6FA;
+  --theme-card-hover: #E8F0FA;
+  --theme-tint: #E6EFFB;
+  --theme-tint-hover: #D2E2F7;
+  --theme-border: #E3E9F2;
+  --theme-border-strong: #C7D8F0;
+  --theme-divider: #D3DCEB;
+  --theme-primary: #1E40AF;
+  --theme-primary-hover: #17318A;
+  --theme-primary-soft: #3B63D6;
+  --theme-banner-end: #2D58CC;
+  --theme-badge: #E11D48;
+  --theme-ink: #151B26;
+  --theme-muted: #556173;
+  --theme-subtle: #768396;
+  --theme-shadow: rgba(30, 64, 175, 0.32);
+}
+
+[data-theme="terracotta"] {
+  --theme-page: #FFFCF8;
+  --theme-rail: #F7F1EB;
+  --theme-rail-hover: #EFE6DD;
+  --theme-card: #F7F1EB;
+  --theme-card-hover: #F3E7DC;
+  --theme-tint: #F6E6DA;
+  --theme-tint-hover: #EED5C3;
+  --theme-border: #EBE2D9;
+  --theme-border-strong: #DFC8B7;
+  --theme-divider: #E2D6CA;
+  --theme-primary: #9A3412;
+  --theme-primary-hover: #7C280C;
+  --theme-primary-soft: #C2562D;
+  --theme-banner-end: #B84A24;
+  --theme-badge: #14533C;
+  --theme-ink: #211A16;
+  --theme-muted: #6B5B51;
+  --theme-subtle: #8C7A6F;
+  --theme-shadow: rgba(154, 52, 18, 0.32);
+}
+
+[data-theme="sakura"] {
+  --theme-page: #FFFDFE;
+  --theme-rail: #FAF3F5;
+  --theme-rail-hover: #F4E6EB;
+  --theme-card: #FAF3F5;
+  --theme-card-hover: #F7E8ED;
+  --theme-tint: #F8E4EC;
+  --theme-tint-hover: #F0D1DD;
+  --theme-border: #F0E2E7;
+  --theme-border-strong: #E5C7D2;
+  --theme-divider: #E6D5DC;
+  --theme-primary: #9D174D;
+  --theme-primary-hover: #7E113D;
+  --theme-primary-soft: #C2386E;
+  --theme-banner-end: #BA2E65;
+  --theme-badge: #D97706;
+  --theme-ink: #22161B;
+  --theme-muted: #6B555F;
+  --theme-subtle: #8D7680;
+  --theme-shadow: rgba(157, 23, 77, 0.32);
+}
+
+[data-theme="honey"] {
+  --theme-page: #FFFDF7;
+  --theme-rail: #F7F3E7;
+  --theme-rail-hover: #EFE8D5;
+  --theme-card: #F7F3E7;
+  --theme-card-hover: #F4EBD4;
+  --theme-tint: #F6E9C8;
+  --theme-tint-hover: #EDD9A8;
+  --theme-border: #ECE5D3;
+  --theme-border-strong: #DFCFA9;
+  --theme-divider: #E2D9C2;
+  --theme-primary: #92400E;
+  --theme-primary-hover: #75320A;
+  --theme-primary-soft: #B85E1B;
+  --theme-banner-end: #B45309;
+  --theme-badge: #0F766E;
+  --theme-ink: #211C13;
+  --theme-muted: #6A5F4B;
+  --theme-subtle: #8B7E68;
+  --theme-shadow: rgba(146, 64, 14, 0.32);
+}
+
+[data-theme="taro"] {
+  --theme-page: #FDFCFF;
+  --theme-rail: #F5F3FA;
+  --theme-rail-hover: #ECE7F5;
+  --theme-card: #F5F3FA;
+  --theme-card-hover: #EFE9F8;
+  --theme-tint: #EDE5F9;
+  --theme-tint-hover: #DDD0F3;
+  --theme-border: #E7E3F0;
+  --theme-border-strong: #D3C7E8;
+  --theme-divider: #DBD5E8;
+  --theme-primary: #5B21B6;
+  --theme-primary-hover: #481994;
+  --theme-primary-soft: #7C45D6;
+  --theme-banner-end: #7038CC;
+  --theme-badge: #D97706;
+  --theme-ink: #1B1726;
+  --theme-muted: #5F5770;
+  --theme-subtle: #807891;
+  --theme-shadow: rgba(91, 33, 182, 0.32);
+}
+
+[data-theme="ocean"] {
+  --theme-page: #FCFFFE;
+  --theme-rail: #F1F7F7;
+  --theme-rail-hover: #E4F0F0;
+  --theme-card: #F1F7F7;
+  --theme-card-hover: #E5F2F1;
+  --theme-tint: #E0F2F0;
+  --theme-tint-hover: #C9E6E3;
+  --theme-border: #E0ECEB;
+  --theme-border-strong: #C1DDD9;
+  --theme-divider: #CFE0DE;
+  --theme-primary: #0F5C63;
+  --theme-primary-hover: #0B464B;
+  --theme-primary-soft: #1E8088;
+  --theme-banner-end: #17757D;
+  --theme-badge: #EA580C;
+  --theme-ink: #132022;
+  --theme-muted: #516668;
+  --theme-subtle: #72878A;
+  --theme-shadow: rgba(15, 92, 99, 0.32);
+}
+
+[data-theme="minimal-white"] {
+  --theme-page: #FFFFFF;
+  --theme-rail: #FAFAFA;
+  --theme-rail-hover: #F2F2F2;
+  --theme-card: #F8F8F8;
+  --theme-card-hover: #F1F1F1;
+  --theme-tint: #F4F4F4;
+  --theme-tint-hover: #EAEAEA;
+  --theme-border: #EEEEEE;
+  --theme-border-strong: #DCDCDC;
+  --theme-divider: #E5E5E5;
+  --theme-primary: #111111;
+  --theme-primary-hover: #000000;
+  --theme-primary-soft: #666666;
+  --theme-banner-end: #2A2A2A;
+  --theme-badge: #525252;
+  --theme-ink: #111111;
+  --theme-muted: #666666;
+  --theme-subtle: #8C8C8C;
+  --theme-shadow: rgba(17, 17, 17, 0.22);
+}
+
+@layer base {
+  html,
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--theme-page);
+    color: var(--theme-ink);
+    overscroll-behavior-y: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+@keyframes fadeInDown {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -8px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+@keyframes sheetSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-in {
+  animation: fadeInDown 180ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-sheet-up {
+  animation: sheetSlideUp 200ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade-in,
+  .animate-sheet-up {
+    animation: none;
+  }
+}
