@@ -1,4 +1,5 @@
 import { getTenantHeaders } from '../lib/tenantContext';
+import { previewFetch } from '../lib/previewMockApi';
 import type { ModifierGroup, ProductVariant, StoreInfo } from '../types/menu';
 
 export type StaffRole = 'owner' | 'manager' | 'staff';
@@ -194,7 +195,7 @@ export interface AnalyticsResponse {
 }
 
 async function apiJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, {
+  const res = await previewFetch(url, {
     credentials: 'include',
     ...init,
     headers: {
@@ -352,7 +353,7 @@ export const adminApi = {
   uploadCategoryBanner: async (id: string, file: File): Promise<{ ok: boolean; bannerImageUrl: string }> => {
     const form = new FormData();
     form.append('file', file);
-    const res = await fetch(`/api/admin/categories/${encodeURIComponent(id)}/banner`, {
+    const res = await previewFetch(`/api/admin/categories/${encodeURIComponent(id)}/banner`, {
       method: 'POST',
       credentials: 'include',
       headers: getTenantHeaders(),
@@ -556,9 +557,11 @@ export const adminApi = {
   updateSettings: (payload: {
     name?: string;
     themeId?: string;
+    bgTheme?: 'white' | 'cream' | 'stone' | 'sage' | 'blush';
     heroStyle?: 'classic' | 'centered' | 'card' | 'compact';
     heroImageUrl?: string | null;
     heroSubtitle?: string | null;
+    liveNotice?: string | null;
     instagramUrl?: string | null;
     threadsUrl?: string | null;
     tiktokUrl?: string | null;

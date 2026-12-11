@@ -1,4 +1,5 @@
 import { CATEGORIES, VOUCHERS } from '../data/menuData';
+import defaultCoverImage from '../assets/images/atelier_kl_cover_1797024100875.jpg';
 import type {
   AdminCategory,
   AdminMenuItem,
@@ -19,8 +20,6 @@ import type {
 } from '../types/menu';
 import type { StorefrontPayload } from './api';
 
-let installed = false;
-
 const DEFAULT_USER: AdminUser = {
   id: 'usr-owner-1',
   email: 'owner@blee.my',
@@ -36,9 +35,11 @@ let settingsState: AdminSettings = {
   slug: 'atelier-kl',
   name: 'Atelier KL',
   themeId: 'obsidian',
+  bgTheme: 'cream',
   heroStyle: 'classic',
-  heroImageUrl: null,
+  heroImageUrl: defaultCoverImage,
   heroSubtitle: 'Thoughtful essentials for everyday living — crafted in Kuala Lumpur.',
+  liveNotice: 'Same-day dispatch before 3pm · Fresh restock live today',
   instagramUrl: 'https://instagram.com',
   threadsUrl: null,
   tiktokUrl: 'https://tiktok.com',
@@ -689,6 +690,51 @@ async function handleMockApi(urlStr: string, init?: RequestInit): Promise<Respon
     return jsonResponse({ order: placed }, 201);
   }
 
+  // Public Order Status Tracker (lookup by order id or queue number)
+  if (path === '/api/orders/track' && method === 'GET') {
+    const rawRef = (url.searchParams.get('ref') ?? '').trim();
+    const normalizedRef = rawRef.replace(/^#/, '').toUpperCase();
+    const found = ordersState.find(
+      (o) =>
+        o.id === rawRef ||
+        o.queueNumber.replace(/^#/, '').toUpperCase() === normalizedRef
+    );
+    if (!found) {
+      return jsonResponse({ error: `No order found for “${rawRef}”.` }, 404);
+    }
+    return jsonResponse({
+      order: {
+        id: found.id,
+        queueNumber: found.queueNumber,
+        status: found.status,
+        paymentMethod: found.paymentMethod,
+        paymentStatus: found.paymentStatus,
+        fulfillmentType: found.fulfillmentType ?? 'pickup',
+        postageZone: found.postageZone ?? null,
+        courierName: found.courierName ?? null,
+        trackingNumber: found.trackingNumber ?? null,
+        deliveryAddress: found.deliveryAddress ?? null,
+        lalamoveStatus: found.lalamoveStatus ?? null,
+        lalamoveShareLink: found.lalamoveShareLink ?? null,
+        subtotalSen: found.subtotalSen,
+        discountSen: found.discountSen,
+        deliveryFeeSen: found.deliveryFeeSen ?? 0,
+        totalSen: found.totalSen,
+        currency: settingsState.currency,
+        duitnowQrUrl: settingsState.duitnowQrUrl,
+        duitnowLabel: settingsState.duitnowLabel,
+        createdAt: found.createdAt,
+        items: found.items.map((it) => ({
+          id: it.id,
+          titleSnapshot: it.titleSnapshot,
+          optionSummary: it.optionSummary,
+          qty: it.qty,
+          lineTotalSen: it.unitPriceSen * it.qty,
+        })),
+      },
+    });
+  }
+
   // Payment proof upload
   const proofMatch = path.match(/^\/api\/orders\/([^/]+)\/payment-proof$/);
   if (proofMatch && method === 'POST') {
@@ -1015,29 +1061,68 @@ async function handleMockApi(urlStr: string, init?: RequestInit): Promise<Respon
     return jsonResponse({ ok: true, clearedOrders: 0, clearedProducts: 0 });
   }
 
+  // File upload endpoints (generate local blob URL for live preview)
+  if (method === 'POST' && init?.body instanceof FormData) {
+    const file = init.body.get('file');
+    const objectUrl = file instanceof Blob ? URL.createObjectURL(file) : '';
+    const catBannerMatch = path.match(/^\/api\/admin\/categories\/([^/]+)\/banner$/);
+    if (catBannerMatch) {
+      const id = decodeURIComponent(catBannerMatch[1]);
+      categoriesState = categoriesState.map((c) =>
+        c.id === id ? { ...c, bannerImageUrl: objectUrl } : c
+      );
+      return jsonResponse({ ok: true, bannerImageUrl: objectUrl });
+    }
+    const itemImgMatch = path.match(/^\/api\/admin\/menu\/items\/([^/]+)\/image$/);
+    if (itemImgMatch) {
+      const id = decodeURIComponent(itemImgMatch[1]);
+      itemsState = itemsState.map((it) => (it.id === id ? { ...it, imageUrl: objectUrl } : it));
+      return jsonResponse({ ok: true, imageUrl: objectUrl });
+    }
+    const itemGalMatch = path.match(/^\/api\/admin\/menu\/items\/([^/]+)\/images$/);
+    if (itemGalMatch) {
+      const id = decodeURIComponent(itemGalMatch[1]);
+      const imgEntry = { id: `img-${Date.now()}`, imageUrl: objectUrl, sortOrder: 0 };
+      itemsState = itemsState.map((it) =>
+        it.id === id
+          ? {
+              ...it,
+              images: [...(it.images ?? []), { ...imgEntry, sortOrder: (it.images ?? []).length }],
+            }
+          : it
+      );
+      return jsonResponse(imgEntry);
+    }
+    if (path === '/api/admin/settings/duitnow-qr') {
+      settingsState = { ...settingsState, duitnowQrUrl: objectUrl };
+      return jsonResponse({ ok: true, duitnowQrUrl: objectUrl });
+    }
+    if (path === '/api/admin/settings/hero-image') {
+      settingsState = { ...settingsState, heroImageUrl: objectUrl };
+      return jsonResponse({ ok: true, heroImageUrl: objectUrl });
+    }
+  }
+
   return jsonResponse({ ok: true });
 }
 
-export function installPreviewMockApi(): void {
-  if (installed || typeof window === 'undefined') return;
-  installed = true;
+export async function previewFetch(
+  input: RequestInfo | URL,
+  init?: RequestInit
+): Promise<Response> {
+  const rawUrl =
+    typeof input === 'string'
+      ? input
+      : input instanceof URL
+        ? input.toString()
+        : input.url;
 
-  const originalFetch = window.fetch.bind(window);
-  window.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
-    const rawUrl =
-      typeof input === 'string'
-        ? input
-        : input instanceof URL
-          ? input.toString()
-          : input.url;
+  const isLocalApi =
+    rawUrl.startsWith('/api/') ||
+    (typeof window !== 'undefined' && rawUrl.startsWith(`${window.location.origin}/api/`));
 
-    const isLocalApi =
-      rawUrl.startsWith('/api/') ||
-      rawUrl.startsWith(`${window.location.origin}/api/`);
-
-    if (isLocalApi) {
-      return handleMockApi(rawUrl, init);
-    }
-    return originalFetch(input, init);
-  };
+  if (isLocalApi) {
+    return handleMockApi(rawUrl, init);
+  }
+  return globalThis.fetch(input, init);
 }

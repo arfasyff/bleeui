@@ -1,8 +1,23 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Bike, Check, Database, Image as ImageIcon, Layout, Link2, Loader2, MapPin, Package, QrCode, Search, Store, Trash2, Upload } from 'lucide-react';
-import { LIGHT_THEMES } from '../../data/themes';
+import {
+  Bike,
+  Check,
+  Database,
+  Image as ImageIcon,
+  Layout,
+  Link2,
+  Loader2,
+  MapPin,
+  Package,
+  QrCode,
+  Search,
+  Store,
+  Trash2,
+  Upload,
+} from 'lucide-react';
+import { BACKGROUND_THEMES, LIGHT_THEMES } from '../../data/themes';
 import { geocodeAddressApi } from '../../lib/api';
-import type { StoreInfo } from '../../types/menu';
+import type { BackgroundThemeId, StoreInfo } from '../../types/menu';
 import { adminApi } from '../adminApi';
 
 interface SettingsTabProps {
@@ -10,20 +25,54 @@ interface SettingsTabProps {
   onUpdated: (next: StoreInfo) => void;
 }
 
+type SettingsSection = 'general' | 'storefront' | 'fulfillment' | 'payments' | 'data';
+
+const ToggleSwitch: React.FC<{
+  checked: boolean;
+  onChange: () => void;
+  label: string;
+}> = ({ checked, onChange, label }) => (
+  <button
+    type="button"
+    role="switch"
+    aria-checked={checked}
+    aria-label={label}
+    onClick={onChange}
+    className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#18181B]/30 ${
+      checked ? 'bg-[#18181B]' : 'bg-[#D4D4D8]'
+    }`}
+  >
+    <span
+      className={`inline-block h-4.5 w-4.5 transform rounded-full bg-white shadow-xs transition-transform ${
+        checked ? 'translate-x-[22px]' : 'translate-x-[3px]'
+      }`}
+    />
+  </button>
+);
+
 export const SettingsTab: React.FC<SettingsTabProps> = ({ store, onUpdated }) => {
+  const [activeSection, setActiveSection] = useState<SettingsSection>('general');
+
+  // General settings
   const [name, setName] = useState(store.name);
   const [themeId, setThemeId] = useState(store.themeId);
+  const [bgTheme, setBgTheme] = useState<BackgroundThemeId>(store.bgTheme ?? 'white');
   const [isOpen, setIsOpen] = useState(store.isOpen);
   const [showBestSelling, setShowBestSelling] = useState(store.showBestSelling ?? true);
+  const [savingGeneral, setSavingGeneral] = useState(false);
+  const [savedGeneral, setSavedGeneral] = useState(false);
+
+  // Payment settings (DuitNow)
   const [duitnowLabel, setDuitnowLabel] = useState(store.duitnowLabel ?? '');
   const [qrUrl, setQrUrl] = useState<string | null>(store.duitnowQrUrl);
-  const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
+  const [savingPayments, setSavingPayments] = useState(false);
+  const [savedPayments, setSavedPayments] = useState(false);
   const [uploadingQr, setUploadingQr] = useState(false);
   const fileRef = useRef<HTMLInputElement | null>(null);
 
-  // Storefront Profile Hero settings (cover image + tagline + social links)
+  // Storefront profile hero settings
   const [heroSubtitle, setHeroSubtitle] = useState(store.heroSubtitle ?? '');
+  const [liveNotice, setLiveNotice] = useState(store.liveNotice ?? '');
   const [heroImageUrl, setHeroImageUrl] = useState<string | null>(store.heroImageUrl ?? null);
   const [instagramUrl, setInstagramUrl] = useState(store.instagramUrl ?? '');
   const [threadsUrl, setThreadsUrl] = useState(store.threadsUrl ?? '');
@@ -37,17 +86,11 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ store, onUpdated }) =>
   // Fulfillment settings: Self-Pickup, Postage & Local Delivery
   const [pickupEnabled, setPickupEnabled] = useState(store.pickupEnabled ?? true);
   const [pickupInstructions, setPickupInstructions] = useState(store.pickupInstructions ?? '');
-  const [savingPickup, setSavingPickup] = useState(false);
-  const [savedPickup, setSavedPickup] = useState(false);
+  const [pickupAddress, setPickupAddress] = useState(store.pickupAddress ?? '');
+  const [pickupLat, setPickupLat] = useState(store.pickupLat ?? '');
+  const [pickupLng, setPickupLng] = useState(store.pickupLng ?? '');
+  const [pickupPhone, setPickupPhone] = useState(store.pickupPhone ?? '');
 
-  const [deliveryEnabled, setDeliveryEnabled] = useState(Boolean(store.deliveryEnabled));
-  const [deliveryMode, setDeliveryMode] = useState<'self' | 'runner_manual' | 'lalamove'>(
-    store.deliveryMode ?? (store.lalamoveEnabled ? 'lalamove' : 'self')
-  );
-  const [deliveryAreaNote, setDeliveryAreaNote] = useState(store.deliveryAreaNote ?? '');
-  const [selfDeliveryFeeStr, setSelfDeliveryFeeStr] = useState(
-    ((store.selfDeliveryFeeSen ?? 0) / 100).toFixed(2)
-  );
   const [postageEnabled, setPostageEnabled] = useState(Boolean(store.postageEnabled));
   const [postageWestStr, setPostageWestStr] = useState(
     ((store.postageWestSen ?? 800) / 100).toFixed(2)
@@ -67,20 +110,24 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ store, onUpdated }) =>
   const [freePostageStr, setFreePostageStr] = useState(
     store.freePostageMinSen ? (store.freePostageMinSen / 100).toFixed(2) : ''
   );
-  const [savingPostage, setSavingPostage] = useState(false);
-  const [savedPostage, setSavedPostage] = useState(false);
-  const [pickupAddress, setPickupAddress] = useState(store.pickupAddress ?? '');
-  const [pickupLat, setPickupLat] = useState(store.pickupLat ?? '');
-  const [pickupLng, setPickupLng] = useState(store.pickupLng ?? '');
-  const [pickupPhone, setPickupPhone] = useState(store.pickupPhone ?? '');
+
+  const [deliveryEnabled, setDeliveryEnabled] = useState(Boolean(store.deliveryEnabled));
+  const [deliveryMode, setDeliveryMode] = useState<'self' | 'runner_manual' | 'lalamove'>(
+    store.deliveryMode ?? (store.lalamoveEnabled ? 'lalamove' : 'self')
+  );
+  const [deliveryAreaNote, setDeliveryAreaNote] = useState(store.deliveryAreaNote ?? '');
+  const [selfDeliveryFeeStr, setSelfDeliveryFeeStr] = useState(
+    ((store.selfDeliveryFeeSen ?? 0) / 100).toFixed(2)
+  );
   const [lalamoveEnv, setLalamoveEnv] = useState<'sandbox' | 'production'>('sandbox');
   const [lalamoveServiceType, setLalamoveServiceType] = useState('MOTORCYCLE');
   const [lalamoveApiKey, setLalamoveApiKey] = useState('');
   const [lalamoveApiSecret, setLalamoveApiSecret] = useState('');
   const [hasLalamoveSecret, setHasLalamoveSecret] = useState(false);
+
   const [geocoding, setGeocoding] = useState(false);
-  const [savingDelivery, setSavingDelivery] = useState(false);
-  const [savedDelivery, setSavedDelivery] = useState(false);
+  const [savingFulfillment, setSavingFulfillment] = useState(false);
+  const [savedFulfillment, setSavedFulfillment] = useState(false);
 
   // Demo data state
   const [demoCounts, setDemoCounts] = useState<{ demoOrders: number; demoProducts: number }>({
@@ -95,9 +142,11 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ store, onUpdated }) =>
     adminApi
       .getSettings()
       .then((s) => {
+        setBgTheme(s.bgTheme ?? 'white');
         setShowBestSelling(s.showBestSelling ?? true);
         setPickupEnabled(s.pickupEnabled ?? true);
         setHeroSubtitle(s.heroSubtitle ?? '');
+        setLiveNotice(s.liveNotice ?? '');
         setHeroImageUrl(s.heroImageUrl ?? null);
         setInstagramUrl(s.instagramUrl ?? '');
         setThreadsUrl(s.threadsUrl ?? '');
@@ -146,10 +195,96 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ store, onUpdated }) =>
     }
   };
 
-  const handleSavePostage = async (e: React.FormEvent) => {
+  const handleSaveGeneral = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSavingPostage(true);
-    setSavedPostage(false);
+    setSavingGeneral(true);
+    setSavedGeneral(false);
+    try {
+      await adminApi.updateSettings({
+        name,
+        themeId,
+        bgTheme,
+        isOpen,
+        showBestSelling,
+      });
+      onUpdated({
+        ...store,
+        name,
+        themeId,
+        bgTheme,
+        isOpen,
+        showBestSelling,
+      });
+      setSavedGeneral(true);
+      window.setTimeout(() => setSavedGeneral(false), 2000);
+    } finally {
+      setSavingGeneral(false);
+    }
+  };
+
+  const handleSavePayments = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingPayments(true);
+    setSavedPayments(false);
+    try {
+      const trimmedLabel = duitnowLabel.trim() || null;
+      await adminApi.updateSettings({
+        duitnowLabel: trimmedLabel,
+      });
+      onUpdated({
+        ...store,
+        duitnowLabel: trimmedLabel,
+        duitnowQrUrl: qrUrl,
+      });
+      setSavedPayments(true);
+      window.setTimeout(() => setSavedPayments(false), 2000);
+    } finally {
+      setSavingPayments(false);
+    }
+  };
+
+  const handleSaveHero = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingHero(true);
+    setSavedHero(false);
+    try {
+      const nextSub = heroSubtitle.trim() || null;
+      const nextNotice = liveNotice.trim() || null;
+      const nextIg = instagramUrl.trim() || null;
+      const nextThreads = threadsUrl.trim() || null;
+      const nextTiktok = tiktokUrl.trim() || null;
+      const nextCustom = customUrl.trim() || null;
+      await adminApi.updateSettings({
+        heroStyle: 'classic',
+        heroSubtitle: nextSub,
+        liveNotice: nextNotice,
+        instagramUrl: nextIg,
+        threadsUrl: nextThreads,
+        tiktokUrl: nextTiktok,
+        customUrl: nextCustom,
+      });
+      onUpdated({
+        ...store,
+        heroStyle: 'classic',
+        heroSubtitle: nextSub,
+        liveNotice: nextNotice,
+        heroImageUrl,
+        instagramUrl: nextIg,
+        threadsUrl: nextThreads,
+        tiktokUrl: nextTiktok,
+        customUrl: nextCustom,
+      });
+      setSavedHero(true);
+      window.setTimeout(() => setSavedHero(false), 2000);
+    } finally {
+      setSavingHero(false);
+    }
+  };
+
+  const handleSaveFulfillment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingFulfillment(true);
+    setSavedFulfillment(false);
     try {
       const postageWestSen = Math.max(0, Math.round((parseFloat(postageWestStr) || 0) * 100));
       const postageEastSen = Math.max(0, Math.round((parseFloat(postageEastStr) || 0) * 100));
@@ -166,211 +301,73 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ store, onUpdated }) =>
         trimmedFree !== '' && parseFloat(trimmedFree) > 0
           ? Math.round(parseFloat(trimmedFree) * 100)
           : null;
-
-      await adminApi.updateSettings({
-        postageEnabled,
-        postageWestSen,
-        postageEastSen,
-        postageWestPerKgSen,
-        postageEastPerKgSen,
-        freePostageMinSen,
-      });
-      onUpdated({
-        ...store,
-        postageEnabled,
-        postageWestSen,
-        postageEastSen,
-        postageWestPerKgSen,
-        postageEastPerKgSen,
-        freePostageMinSen,
-      });
-      setSavedPostage(true);
-      window.setTimeout(() => setSavedPostage(false), 2000);
-    } finally {
-      setSavingPostage(false);
-    }
-  };
-
-  const handleSavePickup = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSavingPickup(true);
-    setSavedPickup(false);
-    try {
-      await adminApi.updateSettings({
-        pickupEnabled,
-        pickupAddress: pickupAddress.trim() || null,
-        pickupLat: pickupLat.trim() || null,
-        pickupLng: pickupLng.trim() || null,
-        pickupPhone: pickupPhone.trim() || null,
-        pickupInstructions: pickupInstructions.trim() || null,
-      });
-      onUpdated({
-        ...store,
-        pickupEnabled,
-        pickupAddress: pickupAddress.trim() || null,
-        pickupLat: pickupLat.trim() || null,
-        pickupLng: pickupLng.trim() || null,
-        pickupPhone: pickupPhone.trim() || null,
-        pickupInstructions: pickupInstructions.trim() || null,
-      });
-      setSavedPickup(true);
-      window.setTimeout(() => setSavedPickup(false), 2000);
-    } finally {
-      setSavingPickup(false);
-    }
-  };
-
-  const handleSaveDelivery = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSavingDelivery(true);
-    setSavedDelivery(false);
-    try {
       const selfDeliveryFeeSen = Math.max(
         0,
         Math.round((parseFloat(selfDeliveryFeeStr) || 0) * 100)
       );
       const lalamoveEnabled = deliveryMode === 'lalamove';
+
+      const cleanAddress = pickupAddress.trim() || null;
+      const cleanLat = pickupLat.trim() || null;
+      const cleanLng = pickupLng.trim() || null;
+      const cleanPhone = pickupPhone.trim() || null;
+      const cleanInstructions = pickupInstructions.trim() || null;
+      const cleanAreaNote = deliveryAreaNote.trim() || null;
+
       await adminApi.updateSettings({
+        pickupEnabled,
+        pickupAddress: cleanAddress,
+        pickupLat: cleanLat,
+        pickupLng: cleanLng,
+        pickupPhone: cleanPhone,
+        pickupInstructions: cleanInstructions,
+        postageEnabled,
+        postageWestSen,
+        postageEastSen,
+        postageWestPerKgSen,
+        postageEastPerKgSen,
+        freePostageMinSen,
         deliveryEnabled,
         deliveryMode,
-        deliveryAreaNote: deliveryAreaNote.trim() || null,
+        deliveryAreaNote: cleanAreaNote,
         selfDeliveryFeeSen,
-        pickupAddress: pickupAddress.trim() || null,
-        pickupLat: pickupLat.trim() || null,
-        pickupLng: pickupLng.trim() || null,
-        pickupPhone: pickupPhone.trim() || null,
         lalamoveEnabled,
         lalamoveEnv,
         lalamoveServiceType,
         lalamoveApiKey: lalamoveApiKey.trim() || null,
         ...(lalamoveApiSecret.trim() ? { lalamoveApiSecret: lalamoveApiSecret.trim() } : {}),
       });
+
       if (lalamoveApiSecret.trim()) {
         setHasLalamoveSecret(true);
         setLalamoveApiSecret('');
       }
+
       onUpdated({
         ...store,
+        pickupEnabled,
+        pickupAddress: cleanAddress,
+        pickupLat: cleanLat,
+        pickupLng: cleanLng,
+        pickupPhone: cleanPhone,
+        pickupInstructions: cleanInstructions,
+        postageEnabled,
+        postageWestSen,
+        postageEastSen,
+        postageWestPerKgSen,
+        postageEastPerKgSen,
+        freePostageMinSen,
         deliveryEnabled,
         deliveryMode,
-        deliveryAreaNote: deliveryAreaNote.trim() || null,
+        deliveryAreaNote: cleanAreaNote,
         selfDeliveryFeeSen,
         lalamoveEnabled,
       });
-      setSavedDelivery(true);
-      window.setTimeout(() => setSavedDelivery(false), 2000);
-    } finally {
-      setSavingDelivery(false);
-    }
-  };
 
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSaving(true);
-    setSaved(false);
-    try {
-      await adminApi.updateSettings({
-        name,
-        themeId,
-        isOpen,
-        showBestSelling,
-        duitnowLabel: duitnowLabel.trim() || null,
-      });
-      onUpdated({
-        ...store,
-        name,
-        themeId,
-        isOpen,
-        showBestSelling,
-        duitnowLabel: duitnowLabel.trim() || null,
-        duitnowQrUrl: qrUrl,
-      });
-      setSaved(true);
-      window.setTimeout(() => setSaved(false), 2000);
+      setSavedFulfillment(true);
+      window.setTimeout(() => setSavedFulfillment(false), 2000);
     } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleSeedDemo = async () => {
-    setDemoBusy('seed');
-    setDemoMessage(null);
-    setConfirmClearDemo(false);
-    try {
-      const res = await adminApi.seedDemoData();
-      const counts = await adminApi.getDemoStatus().catch(() => ({
-        demoOrders: res.seededOrders,
-        demoProducts: res.seededProducts,
-      }));
-      setDemoCounts(counts);
-      setDemoMessage(
-        `Seeded ${res.seededOrders} demo orders${
-          res.seededProducts > 0 ? ` and ${res.seededProducts} demo products` : ''
-        }. Check Orders & Analytics!`
-      );
-    } catch (err) {
-      setDemoMessage(err instanceof Error ? err.message : 'Failed to seed demo data');
-    } finally {
-      setDemoBusy(null);
-    }
-  };
-
-  const handleClearDemo = async () => {
-    if (!confirmClearDemo) {
-      setConfirmClearDemo(true);
-      window.setTimeout(() => setConfirmClearDemo(false), 4000);
-      return;
-    }
-    setDemoBusy('clear');
-    setDemoMessage(null);
-    setConfirmClearDemo(false);
-    try {
-      const res = await adminApi.clearDemoData();
-      setDemoCounts({ demoOrders: 0, demoProducts: 0 });
-      setDemoMessage(
-        `Cleared ${res.clearedOrders} demo orders${
-          res.clearedProducts > 0 ? ` and ${res.clearedProducts} demo products` : ''
-        }. Your real data is untouched.`
-      );
-    } catch (err) {
-      setDemoMessage(err instanceof Error ? err.message : 'Failed to clear demo data');
-    } finally {
-      setDemoBusy(null);
-    }
-  };
-
-  const handleSaveHero = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSavingHero(true);
-    setSavedHero(false);
-    try {
-      const nextSub = heroSubtitle.trim() || null;
-      const nextIg = instagramUrl.trim() || null;
-      const nextThreads = threadsUrl.trim() || null;
-      const nextTiktok = tiktokUrl.trim() || null;
-      const nextCustom = customUrl.trim() || null;
-      await adminApi.updateSettings({
-        heroStyle: 'classic',
-        heroSubtitle: nextSub,
-        instagramUrl: nextIg,
-        threadsUrl: nextThreads,
-        tiktokUrl: nextTiktok,
-        customUrl: nextCustom,
-      });
-      onUpdated({
-        ...store,
-        heroStyle: 'classic',
-        heroSubtitle: nextSub,
-        heroImageUrl,
-        instagramUrl: nextIg,
-        threadsUrl: nextThreads,
-        tiktokUrl: nextTiktok,
-        customUrl: nextCustom,
-      });
-      setSavedHero(true);
-      window.setTimeout(() => setSavedHero(false), 2000);
-    } finally {
-      setSavingHero(false);
+      setSavingFulfillment(false);
     }
   };
 
@@ -415,839 +412,1182 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ store, onUpdated }) =>
     }
   };
 
+  const handleSeedDemo = async () => {
+    setDemoBusy('seed');
+    setDemoMessage(null);
+    setConfirmClearDemo(false);
+    try {
+      const res = await adminApi.seedDemoData();
+      const counts = await adminApi.getDemoStatus().catch(() => ({
+        demoOrders: res.seededOrders,
+        demoProducts: res.seededProducts,
+      }));
+      setDemoCounts(counts);
+      setDemoMessage(
+        `Seeded ${res.seededOrders} demo orders${
+          res.seededProducts > 0 ? ` and ${res.seededProducts} demo products` : ''
+        }. Check Orders & Analytics.`
+      );
+    } catch (err) {
+      setDemoMessage(err instanceof Error ? err.message : 'Failed to seed demo data');
+    } finally {
+      setDemoBusy(null);
+    }
+  };
+
+  const handleClearDemo = async () => {
+    if (!confirmClearDemo) {
+      setConfirmClearDemo(true);
+      window.setTimeout(() => setConfirmClearDemo(false), 4000);
+      return;
+    }
+    setDemoBusy('clear');
+    setDemoMessage(null);
+    setConfirmClearDemo(false);
+    try {
+      const res = await adminApi.clearDemoData();
+      setDemoCounts({ demoOrders: 0, demoProducts: 0 });
+      setDemoMessage(
+        `Cleared ${res.clearedOrders} demo orders${
+          res.clearedProducts > 0 ? ` and ${res.clearedProducts} demo products` : ''
+        }. Real data is untouched.`
+      );
+    } catch (err) {
+      setDemoMessage(err instanceof Error ? err.message : 'Failed to clear demo data');
+    } finally {
+      setDemoBusy(null);
+    }
+  };
+
+  const activeFulfillmentCount =
+    (pickupEnabled ? 1 : 0) + (postageEnabled ? 1 : 0) + (deliveryEnabled ? 1 : 0);
+
+  const navItems: Array<{
+    id: SettingsSection;
+    label: string;
+    meta?: string;
+    icon: React.ReactNode;
+  }> = [
+    {
+      id: 'general',
+      label: 'General',
+      meta: isOpen ? 'Open' : 'Closed',
+      icon: <Store className="w-4 h-4" />,
+    },
+    {
+      id: 'storefront',
+      label: 'Storefront',
+      icon: <Layout className="w-4 h-4" />,
+    },
+    {
+      id: 'fulfillment',
+      label: 'Fulfillment',
+      meta: `${activeFulfillmentCount}/3`,
+      icon: <Package className="w-4 h-4" />,
+    },
+    {
+      id: 'payments',
+      label: 'Payments',
+      meta: qrUrl ? 'QR set' : undefined,
+      icon: <QrCode className="w-4 h-4" />,
+    },
+    {
+      id: 'data',
+      label: 'Demo Data',
+      icon: <Database className="w-4 h-4" />,
+    },
+  ];
+
+  const inputCls =
+    'w-full h-9 px-3 rounded-lg border border-[#D4D4D8] bg-white text-[12.5px] text-[#18181B] placeholder:text-[#A1A1AA] focus:outline-none focus:border-[#18181B] transition-colors';
+
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-      <form
-        onSubmit={handleSave}
-        className="bg-white rounded-2xl border border-[#E4E4E7] p-5 space-y-4"
-      >
-        <h2 className="font-display text-[16px] font-bold text-[#18181B]">Store Settings</h2>
-
+    <div className="space-y-4">
+      {/* Compact Page Heading */}
+      <div className="flex items-baseline justify-between gap-2">
         <div>
-          <label className="block text-[12px] font-medium text-[#52525B] mb-1">Store Name</label>
-          <input
-            type="text"
-            required
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            className="w-full h-10 px-3 rounded-xl border border-[#D4D4D8] text-[13px]"
-          />
-        </div>
-
-        <div className="flex items-center justify-between py-2 border-y border-[#F4F4F5]">
-          <div>
-            <p className="text-[13px] font-semibold text-[#18181B]">Accepting Orders</p>
-            <p className="text-[11.5px] text-[#71717A]">
-              Pause ordering when store is closed.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => setIsOpen((v) => !v)}
-            className={`h-8 px-3.5 rounded-full text-[12px] font-semibold cursor-pointer transition-colors ${
-              isOpen ? 'bg-emerald-600 text-white' : 'bg-stone-200 text-stone-700'
-            }`}
-          >
-            {isOpen ? 'Open' : 'Closed'}
-          </button>
-        </div>
-
-        <div className="flex items-center justify-between py-2 border-b border-[#F4F4F5]">
-          <div>
-            <p className="text-[13px] font-semibold text-[#18181B]">Best Selling Section</p>
-            <p className="text-[11.5px] text-[#71717A]">
-              Auto-highlight top-ordered products at the top of your store &amp; nav rail.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => setShowBestSelling((v) => !v)}
-            className={`h-8 px-3.5 rounded-full text-[12px] font-semibold cursor-pointer transition-colors shrink-0 ${
-              showBestSelling ? 'bg-emerald-600 text-white' : 'bg-stone-200 text-stone-700'
-            }`}
-          >
-            {showBestSelling ? 'On' : 'Off'}
-          </button>
-        </div>
-
-        <div>
-          <label className="block text-[12px] font-medium text-[#52525B] mb-2">
-            Storefront Theme
-          </label>
-          <div className="grid grid-cols-2 gap-2">
-            {LIGHT_THEMES.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => setThemeId(t.id)}
-                className={`h-10 px-3 rounded-xl border text-[12px] font-medium flex items-center gap-2 cursor-pointer transition-all ${
-                  themeId === t.id
-                    ? 'border-[#18181B] bg-[#ECFDF5] text-[#18181B] font-semibold'
-                    : 'border-[#E4E4E7] text-[#52525B] hover:bg-[#F4F4F5]'
-                }`}
-              >
-                <span
-                  className="w-3.5 h-3.5 rounded-full border border-black/15 shrink-0"
-                  style={{ backgroundColor: t.themeColor }}
-                />
-                <span className="truncate">{t.name}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div>
-          <label className="block text-[12px] font-medium text-[#52525B] mb-1">
-            DuitNow Account Label
-          </label>
-          <input
-            type="text"
-            value={duitnowLabel}
-            onChange={(e) => setDuitnowLabel(e.target.value)}
-            placeholder="e.g. Blee.my Store Sdn Bhd"
-            className="w-full h-10 px-3 rounded-xl border border-[#D4D4D8] text-[13px]"
-          />
-        </div>
-
-        <button
-          type="submit"
-          disabled={saving}
-          className="h-10 px-5 rounded-xl bg-[#18181B] hover:bg-[#09090B] text-white text-[13px] font-semibold flex items-center gap-2 cursor-pointer disabled:opacity-60"
-        >
-          {saving ? (
-            <Loader2 className="w-4 h-4 animate-spin" />
-          ) : saved ? (
-            <Check className="w-4 h-4" />
-          ) : null}
-          <span>{saved ? 'Saved!' : 'Save Changes'}</span>
-        </button>
-      </form>
-
-      {/* DuitNow QR Upload Card */}
-      <div className="bg-white rounded-2xl border border-[#E4E4E7] p-5 flex flex-col justify-between">
-        <div>
-          <h2 className="font-display text-[16px] font-bold text-[#18181B] flex items-center gap-2">
-            <QrCode className="w-4 h-4 text-[#18181B]" />
-            DuitNow QR Code
-          </h2>
-          <p className="text-[12px] text-[#71717A] mt-1">
-            Shown to customers who choose DuitNow QR at checkout. Stored securely in Cloudflare R2.
+          <h1 className="font-display text-[18px] font-bold tracking-tight text-[#18181B]">
+            Settings
+          </h1>
+          <p className="text-[12px] text-[#71717A] mt-0.5">
+            Manage store profile, checkout fulfillment, and payment methods.
           </p>
-
-          <div className="mt-4 flex items-center justify-center rounded-2xl border border-dashed border-[#D4D4D8] bg-[#FAFAFA] min-h-[220px] p-4">
-            {qrUrl ? (
-              <img
-                src={qrUrl}
-                alt="Store DuitNow QR"
-                className="max-h-[200px] object-contain rounded-lg bg-white p-1 border border-[#E4E4E7]"
-              />
-            ) : (
-              <div className="text-center text-[#71717A]">
-                <QrCode className="w-9 h-9 mx-auto mb-2 opacity-40" />
-                <p className="text-[12px]">No DuitNow QR uploaded yet</p>
-              </div>
-            )}
-          </div>
         </div>
-
-        <input
-          ref={fileRef}
-          type="file"
-          accept="image/*"
-          onChange={handleQrUpload}
-          className="hidden"
-        />
-
-        <button
-          type="button"
-          disabled={uploadingQr}
-          onClick={() => fileRef.current?.click()}
-          className="mt-4 w-full h-10 rounded-xl border border-[#D4D4D8] bg-white hover:bg-[#F4F4F5] text-[#18181B] text-[12.5px] font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
-        >
-          {uploadingQr ? (
-            <Loader2 className="w-4 h-4 animate-spin" />
-          ) : (
-            <Upload className="w-4 h-4" />
-          )}
-          <span>{uploadingQr ? 'Uploading...' : qrUrl ? 'Replace DuitNow QR' : 'Upload DuitNow QR'}</span>
-        </button>
       </div>
 
-      {/* 0. Storefront Profile Cover & Social Links Card */}
-      <form
-        onSubmit={handleSaveHero}
-        className="lg:col-span-2 bg-white rounded-2xl border border-[#E4E4E7] p-5 space-y-4"
+      {/* Mobile Horizontal Section Nav */}
+      <nav
+        aria-label="Settings sections"
+        className="flex md:hidden items-center gap-1 overflow-x-auto no-scrollbar pb-0.5 -mx-0.5 px-0.5"
       >
-        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#F4F4F5]">
-          <div>
-            <h2 className="font-display text-[16px] font-bold text-[#18181B] flex items-center gap-2">
-              <Layout className="w-4 h-4 text-[#18181B]" />
-              Storefront Profile &amp; Social Links
-            </h2>
-            <p className="text-[12px] text-[#71717A] mt-0.5">
-              Customize your cover banner, bio, and social shortlinks shown on your storefront profile.
-            </p>
-          </div>
-        </div>
+        {navItems.map((item) => {
+          const isActive = activeSection === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setActiveSection(item.id)}
+              className={`h-8 px-3 rounded-lg text-[12px] whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                isActive
+                  ? 'bg-[#18181B] text-white font-semibold'
+                  : 'bg-white border border-[#E4E4E7] text-[#52525B] font-medium hover:text-[#18181B]'
+              }`}
+            >
+              {item.icon}
+              <span>{item.label}</span>
+            </button>
+          );
+        })}
+      </nav>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
-          <div>
-            <label className="block text-[12px] font-medium text-[#52525B] mb-1">
-              Store Bio / Tagline (optional)
-            </label>
-            <textarea
-              rows={3}
-              maxLength={160}
-              value={heroSubtitle}
-              onChange={(e) => setHeroSubtitle(e.target.value)}
-              placeholder="e.g. Handmade linen apparel & thoughtful gifts · Ships nationwide daily."
-              className="w-full p-3 rounded-xl border border-[#D4D4D8] text-[12.5px] resize-none focus:outline-none focus:border-[#18181B]"
-            />
-          </div>
+      {/* Main Settings Split: Left Sticky Nav + Right Active Panel */}
+      <div className="grid grid-cols-1 md:grid-cols-[210px_1fr] lg:grid-cols-[224px_1fr] gap-5 items-start">
+        {/* Desktop Vertical Navigation Rail */}
+        <aside className="hidden md:block sticky top-[68px]">
+          <nav aria-label="Settings sections" className="space-y-0.5">
+            {navItems.map((item) => {
+              const isActive = activeSection === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setActiveSection(item.id)}
+                  className={`w-full h-9 px-3 rounded-lg text-[12.5px] flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                    isActive
+                      ? 'bg-white border border-[#E4E4E7] text-[#18181B] font-semibold shadow-2xs'
+                      : 'border border-transparent text-[#52525B] font-medium hover:bg-white/70 hover:text-[#18181B]'
+                  }`}
+                >
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    <span className={isActive ? 'text-[#18181B]' : 'text-[#71717A]'}>
+                      {item.icon}
+                    </span>
+                    <span className="truncate">{item.label}</span>
+                  </span>
+                  {item.meta && (
+                    <span className="text-[11px] font-medium text-[#A1A1AA] tabular-nums shrink-0">
+                      {item.meta}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+        </aside>
 
-          <div>
-            <label className="block text-[12px] font-medium text-[#52525B] mb-1">
-              Cover Image (optional · recommended 1200×400)
-            </label>
-            <div className="rounded-xl border border-dashed border-[#D4D4D8] bg-[#FAFAFA] p-2.5 flex items-center gap-3">
-              <div className="w-24 h-16 rounded-lg bg-white border border-[#E4E4E7] overflow-hidden flex items-center justify-center shrink-0">
-                {heroImageUrl ? (
-                  <img
-                    src={heroImageUrl}
-                    alt="Hero cover preview"
-                    className="w-full h-full object-cover"
-                  />
-                ) : (
-                  <ImageIcon className="w-5 h-5 text-[#A1A1AA]" />
-                )}
+        {/* Right Active Panel */}
+        <div className="min-w-0">
+          {/* 1. GENERAL */}
+          {activeSection === 'general' && (
+            <form
+              onSubmit={handleSaveGeneral}
+              className="bg-white rounded-xl border border-[#E4E4E7] overflow-hidden"
+            >
+              <div className="px-5 py-4 border-b border-[#E4E4E7]">
+                <h2 className="font-display text-[15px] font-bold text-[#18181B]">
+                  General Store Settings
+                </h2>
+                <p className="text-[12px] text-[#71717A] mt-0.5">
+                  Store identity, live order acceptance, and visual storefront theme.
+                </p>
               </div>
 
-              <div className="flex-1 min-w-0 space-y-1.5">
-                <input
-                  ref={heroFileRef}
-                  type="file"
-                  accept="image/*"
-                  onChange={handleHeroImageUpload}
-                  className="hidden"
-                />
-                <div className="flex flex-wrap items-center gap-1.5">
+              <div className="divide-y divide-[#F4F4F5]">
+                {/* Store Name */}
+                <div className="p-5 grid grid-cols-1 sm:grid-cols-[200px_1fr] gap-2 sm:gap-4 items-center">
+                  <div>
+                    <label
+                      htmlFor="store-name-input"
+                      className="block text-[12.5px] font-semibold text-[#18181B]"
+                    >
+                      Store Name
+                    </label>
+                    <p className="text-[11.5px] text-[#71717A]">Shown on storefront &amp; receipts.</p>
+                  </div>
+                  <input
+                    id="store-name-input"
+                    type="text"
+                    required
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    className={`${inputCls} max-w-md`}
+                  />
+                </div>
+
+                {/* Accepting Orders */}
+                <div className="p-5 flex items-center justify-between gap-4">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <p className="text-[12.5px] font-semibold text-[#18181B]">Accepting Orders</p>
+                      <span
+                        className={`text-[11px] font-semibold ${
+                          isOpen ? 'text-emerald-700' : 'text-[#71717A]'
+                        }`}
+                      >
+                        · {isOpen ? 'Open' : 'Closed'}
+                      </span>
+                    </div>
+                    <p className="text-[11.5px] text-[#71717A] mt-0.5">
+                      Turn off to pause online checkout when your shop is closed.
+                    </p>
+                  </div>
+                  <ToggleSwitch
+                    checked={isOpen}
+                    onChange={() => setIsOpen((v) => !v)}
+                    label="Toggle accepting orders"
+                  />
+                </div>
+
+                {/* Best Selling Section */}
+                <div className="p-5 flex items-center justify-between gap-4">
+                  <div className="min-w-0">
+                    <p className="text-[12.5px] font-semibold text-[#18181B]">
+                      Best Selling Section
+                    </p>
+                    <p className="text-[11.5px] text-[#71717A] mt-0.5">
+                      Auto-highlight top-ordered products at the top of your storefront.
+                    </p>
+                  </div>
+                  <ToggleSwitch
+                    checked={showBestSelling}
+                    onChange={() => setShowBestSelling((v) => !v)}
+                    label="Toggle best selling section"
+                  />
+                </div>
+
+                {/* Storefront Theme */}
+                <div className="p-5 space-y-3">
+                  <div>
+                    <p className="text-[12.5px] font-semibold text-[#18181B]">Storefront Theme</p>
+                    <p className="text-[11.5px] text-[#71717A] mt-0.5">
+                      Choose the color palette applied to your customer-facing storefront.
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    {LIGHT_THEMES.map((t) => {
+                      const selected = themeId === t.id;
+                      return (
+                        <button
+                          key={t.id}
+                          type="button"
+                          onClick={() => setThemeId(t.id)}
+                          className={`h-9 px-3 rounded-lg border text-[12px] flex items-center justify-between gap-2 cursor-pointer transition-all ${
+                            selected
+                              ? 'border-[#18181B] bg-[#FAFAFA] text-[#18181B] font-semibold ring-1 ring-[#18181B]'
+                              : 'border-[#E4E4E7] bg-white text-[#52525B] font-medium hover:border-[#A1A1AA] hover:text-[#18181B]'
+                          }`}
+                        >
+                          <span className="flex items-center gap-2 min-w-0">
+                            <span
+                              className="w-3.5 h-3.5 rounded-full border border-black/15 shrink-0"
+                              style={{ backgroundColor: t.themeColor }}
+                            />
+                            <span className="truncate">{t.name}</span>
+                          </span>
+                          {selected && <Check className="w-3.5 h-3.5 text-[#18181B] shrink-0" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Background Canvas Style */}
+                <div className="p-5 space-y-3">
+                  <div>
+                    <p className="text-[12.5px] font-semibold text-[#18181B]">Background Canvas</p>
+                    <p className="text-[11.5px] text-[#71717A] mt-0.5">
+                      Soft neutral page backdrop while product cards and checkout stay crisp white.
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    {BACKGROUND_THEMES.map((bg) => {
+                      const selected = bgTheme === bg.id;
+                      return (
+                        <button
+                          key={bg.id}
+                          type="button"
+                          onClick={() => setBgTheme(bg.id)}
+                          className={`px-3 py-2 rounded-lg border text-left flex items-center justify-between gap-2 cursor-pointer transition-all ${
+                            selected
+                              ? 'border-[#18181B] bg-[#FAFAFA] text-[#18181B] ring-1 ring-[#18181B]'
+                              : 'border-[#E4E4E7] bg-white text-[#52525B] hover:border-[#A1A1AA] hover:text-[#18181B]'
+                          }`}
+                        >
+                          <span className="flex items-center gap-2.5 min-w-0">
+                            <span
+                              className="w-6 h-6 rounded-md border border-black/15 flex items-center justify-center shrink-0"
+                              style={{ backgroundColor: bg.swatch }}
+                            >
+                              <span className="w-2.5 h-2.5 rounded-[3px] bg-white border border-black/10" />
+                            </span>
+                            <span className="min-w-0">
+                              <span className="block text-[12px] font-semibold leading-tight truncate">
+                                {bg.name}
+                              </span>
+                              <span className="block text-[10.5px] text-[#71717A] leading-tight truncate mt-0.5">
+                                {bg.hint}
+                              </span>
+                            </span>
+                          </span>
+                          {selected && <Check className="w-3.5 h-3.5 text-[#18181B] shrink-0" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              <div className="px-5 py-3 bg-[#FAFAFA] border-t border-[#E4E4E7] flex items-center justify-between gap-3">
+                <span className="text-[11.5px] text-[#71717A]">
+                  {savedGeneral ? 'Changes saved to your live storefront.' : 'Changes apply immediately.'}
+                </span>
+                <button
+                  type="submit"
+                  disabled={savingGeneral}
+                  className="h-8.5 px-4 rounded-lg bg-[#18181B] hover:bg-[#09090B] text-white text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 shrink-0"
+                >
+                  {savingGeneral ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : savedGeneral ? (
+                    <Check className="w-3.5 h-3.5" />
+                  ) : null}
+                  <span>{savedGeneral ? 'Saved' : 'Save Changes'}</span>
+                </button>
+              </div>
+            </form>
+          )}
+
+          {/* 2. STOREFRONT */}
+          {activeSection === 'storefront' && (
+            <form
+              onSubmit={handleSaveHero}
+              className="bg-white rounded-xl border border-[#E4E4E7] overflow-hidden"
+            >
+              <div className="px-5 py-4 border-b border-[#E4E4E7]">
+                <h2 className="font-display text-[15px] font-bold text-[#18181B]">
+                  Storefront Profile &amp; Links
+                </h2>
+                <p className="text-[12px] text-[#71717A] mt-0.5">
+                  Customize your hero cover banner, store tagline, and social profiles.
+                </p>
+              </div>
+
+              <div className="divide-y divide-[#F4F4F5]">
+                {/* Live Store Notice (Today's Update) */}
+                <div className="p-5 space-y-2">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <div>
+                      <label
+                        htmlFor="live-notice-input"
+                        className="text-[12.5px] font-semibold text-[#18181B]"
+                      >
+                        Live Store Notice (Today&apos;s Update)
+                      </label>
+                      <p className="text-[11.5px] text-[#71717A] mt-0.5">
+                        Pinned directly below your store profile so visitors know you&apos;re active today.
+                      </p>
+                    </div>
+                    {liveNotice && (
+                      <button
+                        type="button"
+                        onClick={() => setLiveNotice('')}
+                        className="text-[11px] font-medium text-[#71717A] hover:text-[#18181B] cursor-pointer shrink-0"
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </div>
+                  <input
+                    id="live-notice-input"
+                    type="text"
+                    maxLength={120}
+                    value={liveNotice}
+                    onChange={(e) => setLiveNotice(e.target.value)}
+                    placeholder="e.g. Same-day dispatch before 3pm · Fresh batch ready at 4pm"
+                    className={inputCls}
+                  />
+                </div>
+
+                {/* Cover Image Banner */}
+                <div className="p-5 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="text-[12.5px] font-semibold text-[#18181B]">Cover Banner (Optional)</p>
+                      <p className="text-[11.5px] text-[#71717A]">
+                        Recommended 1200×400 landscape photo. Looks great with or without a cover.
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        ref={heroFileRef}
+                        type="file"
+                        accept="image/*"
+                        onChange={handleHeroImageUpload}
+                        className="hidden"
+                      />
+                      <button
+                        type="button"
+                        disabled={uploadingHero}
+                        onClick={() => heroFileRef.current?.click()}
+                        className="h-8 px-3 rounded-lg border border-[#D4D4D8] bg-white hover:bg-[#F4F4F5] text-[#18181B] text-[11.5px] font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                      >
+                        {uploadingHero ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Upload className="w-3.5 h-3.5" />
+                        )}
+                        <span>{heroImageUrl ? 'Replace' : 'Upload Cover'}</span>
+                      </button>
+                      {heroImageUrl && (
+                        <button
+                          type="button"
+                          disabled={uploadingHero}
+                          onClick={handleRemoveHeroImage}
+                          className="h-8 px-2.5 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-[11.5px] font-semibold cursor-pointer disabled:opacity-60"
+                        >
+                          Remove
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="w-full aspect-[3/1] max-h-[170px] rounded-xl border border-dashed border-[#D4D4D8] bg-[#FAFAFA] overflow-hidden flex items-center justify-center">
+                    {heroImageUrl ? (
+                      <img
+                        src={heroImageUrl}
+                        alt="Hero cover preview"
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <div className="text-center text-[#A1A1AA]">
+                        <ImageIcon className="w-6 h-6 mx-auto mb-1" />
+                        <p className="text-[11.5px]">No cover banner uploaded</p>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Bio / Tagline */}
+                <div className="p-5 space-y-2">
+                  <div className="flex items-baseline justify-between">
+                    <label
+                      htmlFor="store-bio-input"
+                      className="text-[12.5px] font-semibold text-[#18181B]"
+                    >
+                      Store Bio / Tagline
+                    </label>
+                    <span className="text-[11px] text-[#A1A1AA] tabular-nums">
+                      {heroSubtitle.length}/160
+                    </span>
+                  </div>
+                  <textarea
+                    id="store-bio-input"
+                    rows={2}
+                    maxLength={160}
+                    value={heroSubtitle}
+                    onChange={(e) => setHeroSubtitle(e.target.value)}
+                    placeholder="e.g. Handmade linen apparel & thoughtful gifts · Ships nationwide daily."
+                    className="w-full px-3 py-2 rounded-lg border border-[#D4D4D8] bg-white text-[12.5px] text-[#18181B] placeholder:text-[#A1A1AA] resize-none focus:outline-none focus:border-[#18181B]"
+                  />
+                </div>
+
+                {/* Social & Custom Shortlinks */}
+                <div className="p-5 space-y-3">
+                  <div>
+                    <p className="text-[12.5px] font-semibold text-[#18181B] flex items-center gap-1.5">
+                      <Link2 className="w-3.5 h-3.5 text-[#71717A]" />
+                      Social &amp; Custom Links
+                    </p>
+                    <p className="text-[11.5px] text-[#71717A] mt-0.5">
+                      Optional · enter @username or full URL.
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-[11.5px] font-medium text-[#52525B] mb-1">
+                        Instagram
+                      </label>
+                      <input
+                        type="text"
+                        maxLength={200}
+                        value={instagramUrl}
+                        onChange={(e) => setInstagramUrl(e.target.value)}
+                        placeholder="@yourshop"
+                        className={inputCls}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11.5px] font-medium text-[#52525B] mb-1">
+                        Threads
+                      </label>
+                      <input
+                        type="text"
+                        maxLength={200}
+                        value={threadsUrl}
+                        onChange={(e) => setThreadsUrl(e.target.value)}
+                        placeholder="@yourshop"
+                        className={inputCls}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11.5px] font-medium text-[#52525B] mb-1">
+                        TikTok
+                      </label>
+                      <input
+                        type="text"
+                        maxLength={200}
+                        value={tiktokUrl}
+                        onChange={(e) => setTiktokUrl(e.target.value)}
+                        placeholder="@yourshop"
+                        className={inputCls}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11.5px] font-medium text-[#52525B] mb-1">
+                        Custom URL
+                      </label>
+                      <input
+                        type="text"
+                        maxLength={240}
+                        value={customUrl}
+                        onChange={(e) => setCustomUrl(e.target.value)}
+                        placeholder="shopee.com.my/yourshop"
+                        className={inputCls}
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="px-5 py-3 bg-[#FAFAFA] border-t border-[#E4E4E7] flex items-center justify-between gap-3">
+                <span className="text-[11.5px] text-[#71717A]">
+                  {savedHero ? 'Storefront profile updated.' : 'Shown at the top of your storefront.'}
+                </span>
+                <button
+                  type="submit"
+                  disabled={savingHero}
+                  className="h-8.5 px-4 rounded-lg bg-[#18181B] hover:bg-[#09090B] text-white text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 shrink-0"
+                >
+                  {savingHero ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : savedHero ? (
+                    <Check className="w-3.5 h-3.5" />
+                  ) : null}
+                  <span>{savedHero ? 'Saved' : 'Save Profile'}</span>
+                </button>
+              </div>
+            </form>
+          )}
+
+          {/* 3. FULFILLMENT (Self-Pickup + Postage + Local Delivery unified) */}
+          {activeSection === 'fulfillment' && (
+            <form
+              onSubmit={handleSaveFulfillment}
+              className="bg-white rounded-xl border border-[#E4E4E7] overflow-hidden"
+            >
+              <div className="px-5 py-4 border-b border-[#E4E4E7] flex items-center justify-between gap-2">
+                <div>
+                  <h2 className="font-display text-[15px] font-bold text-[#18181B]">
+                    Fulfillment Methods
+                  </h2>
+                  <p className="text-[12px] text-[#71717A] mt-0.5">
+                    Enable and configure how buyers receive orders at checkout.
+                  </p>
+                </div>
+                <span className="text-[11.5px] font-medium text-[#71717A] tabular-nums shrink-0">
+                  {activeFulfillmentCount} of 3 active
+                </span>
+              </div>
+
+              <div className="divide-y divide-[#E4E4E7]">
+                {/* A. Self-Pickup */}
+                <div className="p-5 space-y-3.5">
+                  <div className="flex items-center justify-between gap-4">
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      <Store className="w-4 h-4 text-[#52525B] mt-0.5 shrink-0" />
+                      <div className="min-w-0">
+                        <p className="text-[13px] font-bold text-[#18181B]">Self-Pickup</p>
+                        <p className="text-[11.5px] text-[#71717A]">
+                          Let customers collect orders from your address. Turn off if online-only.
+                        </p>
+                      </div>
+                    </div>
+                    <ToggleSwitch
+                      checked={pickupEnabled}
+                      onChange={() => setPickupEnabled((v) => !v)}
+                      label="Toggle self-pickup"
+                    />
+                  </div>
+
+                  {pickupEnabled && (
+                    <div className="pl-0 sm:pl-6.5 space-y-3 pt-1">
+                      <div>
+                        <label className="block text-[11.5px] font-medium text-[#52525B] mb-1">
+                          Pickup Address (shown to buyer at checkout)
+                        </label>
+                        <div className="flex gap-2">
+                          <input
+                            type="text"
+                            value={pickupAddress}
+                            onChange={(e) => setPickupAddress(e.target.value)}
+                            placeholder="No 12, Jalan Bukit Bintang, 55100 Kuala Lumpur"
+                            className={`${inputCls} flex-1`}
+                          />
+                          <button
+                            type="button"
+                            disabled={geocoding}
+                            onClick={handleLookupPickup}
+                            title="Pin on map for Google Maps link"
+                            className="h-9 px-3 rounded-lg border border-[#D4D4D8] bg-[#FAFAFA] hover:bg-[#F4F4F5] text-[#18181B] text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+                          >
+                            {geocoding ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <Search className="w-3.5 h-3.5" />
+                            )}
+                            <span>Pin</span>
+                          </button>
+                        </div>
+                        {pickupLat && pickupLng && (
+                          <p className="text-[11px] text-emerald-700 mt-1 tabular-nums">
+                            Map pin saved ({pickupLat}, {pickupLng}) — buyers get a 1-tap Google Maps link.
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-[11.5px] font-medium text-[#52525B] mb-1">
+                            Pickup Hours / Instructions (optional)
+                          </label>
+                          <input
+                            type="text"
+                            maxLength={240}
+                            value={pickupInstructions}
+                            onChange={(e) => setPickupInstructions(e.target.value)}
+                            placeholder="e.g. Mon–Sat 10am–6pm · WhatsApp before coming"
+                            className={inputCls}
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11.5px] font-medium text-[#52525B] mb-1">
+                            Store WhatsApp / Phone
+                          </label>
+                          <input
+                            type="tel"
+                            value={pickupPhone}
+                            onChange={(e) => setPickupPhone(e.target.value)}
+                            placeholder="+60123456789"
+                            className={inputCls}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* B. Shipping / Postage */}
+                <div className="p-5 space-y-3.5">
+                  <div className="flex items-center justify-between gap-4">
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      <Package className="w-4 h-4 text-[#52525B] mt-0.5 shrink-0" />
+                      <div className="min-w-0">
+                        <p className="text-[13px] font-bold text-[#18181B]">
+                          Shipping / Postage (Courier)
+                        </p>
+                        <p className="text-[11.5px] text-[#71717A]">
+                          Nationwide courier rates. West/East MY is auto-detected from buyer&apos;s state.
+                        </p>
+                      </div>
+                    </div>
+                    <ToggleSwitch
+                      checked={postageEnabled}
+                      onChange={() => setPostageEnabled((v) => !v)}
+                      label="Toggle postage shipping"
+                    />
+                  </div>
+
+                  {postageEnabled && (
+                    <div className="pl-0 sm:pl-6.5 space-y-3 pt-1">
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div>
+                          <label className="block text-[11.5px] font-medium text-[#52525B] mb-1">
+                            West MY ({store.currency})
+                          </label>
+                          <input
+                            type="number"
+                            step="0.50"
+                            min="0"
+                            value={postageWestStr}
+                            onChange={(e) => setPostageWestStr(e.target.value)}
+                            className={`${inputCls} tabular-nums`}
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11.5px] font-medium text-[#52525B] mb-1">
+                            East MY ({store.currency})
+                          </label>
+                          <input
+                            type="number"
+                            step="0.50"
+                            min="0"
+                            value={postageEastStr}
+                            onChange={(e) => setPostageEastStr(e.target.value)}
+                            className={`${inputCls} tabular-nums`}
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11.5px] font-medium text-[#52525B] mb-1">
+                            Free Shipping Above ({store.currency})
+                          </label>
+                          <input
+                            type="number"
+                            step="1"
+                            min="0"
+                            value={freePostageStr}
+                            onChange={(e) => setFreePostageStr(e.target.value)}
+                            placeholder="Optional"
+                            className={`${inputCls} tabular-nums`}
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <button
+                          type="button"
+                          onClick={() => setShowWeightRates((v) => !v)}
+                          className="text-[11.5px] font-semibold text-[#18181B] hover:underline cursor-pointer"
+                        >
+                          {showWeightRates
+                            ? 'Hide weight-based extra rates'
+                            : '+ Add weight-based extra rate per kg'}
+                        </button>
+                        {showWeightRates && (
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-2.5 p-3 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7]">
+                            <div>
+                              <label className="block text-[11.5px] font-medium text-[#52525B] mb-1">
+                                West MY extra / kg ({store.currency})
+                              </label>
+                              <input
+                                type="number"
+                                step="0.50"
+                                min="0"
+                                value={postageWestPerKgStr}
+                                onChange={(e) => setPostageWestPerKgStr(e.target.value)}
+                                className={`${inputCls} tabular-nums`}
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[11.5px] font-medium text-[#52525B] mb-1">
+                                East MY extra / kg ({store.currency})
+                              </label>
+                              <input
+                                type="number"
+                                step="0.50"
+                                min="0"
+                                value={postageEastPerKgStr}
+                                onChange={(e) => setPostageEastPerKgStr(e.target.value)}
+                                className={`${inputCls} tabular-nums`}
+                              />
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* C. Local Delivery */}
+                <div className="p-5 space-y-3.5">
+                  <div className="flex items-center justify-between gap-4">
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      <Bike className="w-4 h-4 text-[#52525B] mt-0.5 shrink-0" />
+                      <div className="min-w-0">
+                        <p className="text-[13px] font-bold text-[#18181B]">Local Delivery</p>
+                        <p className="text-[11.5px] text-[#71717A]">
+                          Same-day or local area delivery — self-delivered or via runner.
+                        </p>
+                      </div>
+                    </div>
+                    <ToggleSwitch
+                      checked={deliveryEnabled}
+                      onChange={() => setDeliveryEnabled((v) => !v)}
+                      label="Toggle local delivery"
+                    />
+                  </div>
+
+                  {deliveryEnabled && (
+                    <div className="pl-0 sm:pl-6.5 space-y-3.5 pt-1">
+                      <div>
+                        <label className="block text-[11.5px] font-medium text-[#52525B] mb-1.5">
+                          Delivery Method
+                        </label>
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                          {(
+                            [
+                              {
+                                id: 'self',
+                                title: 'I Deliver Myself',
+                                desc: 'Flat fee or free local delivery',
+                              },
+                              {
+                                id: 'runner_manual',
+                                title: 'Book Runner Manually',
+                                desc: 'GrabExpress / Lalamove via WhatsApp',
+                              },
+                              {
+                                id: 'lalamove',
+                                title: 'Lalamove Auto-Quote',
+                                desc: 'Live rider fee via Partner API',
+                              },
+                            ] as const
+                          ).map((opt) => {
+                            const selected = deliveryMode === opt.id;
+                            return (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                onClick={() => setDeliveryMode(opt.id)}
+                                className={`p-3 rounded-lg border text-left transition-all cursor-pointer ${
+                                  selected
+                                    ? 'border-[#18181B] bg-[#FAFAFA] ring-1 ring-[#18181B]'
+                                    : 'border-[#E4E4E7] bg-white hover:border-[#A1A1AA]'
+                                }`}
+                              >
+                                <span className="block text-[12px] font-bold text-[#18181B]">
+                                  {opt.title}
+                                </span>
+                                <span className="block text-[11px] text-[#71717A] mt-0.5">
+                                  {opt.desc}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        {deliveryMode === 'self' && (
+                          <div>
+                            <label className="block text-[11.5px] font-medium text-[#52525B] mb-1">
+                              Delivery Flat Fee ({store.currency})
+                            </label>
+                            <input
+                              type="number"
+                              step="0.50"
+                              min="0"
+                              value={selfDeliveryFeeStr}
+                              onChange={(e) => setSelfDeliveryFeeStr(e.target.value)}
+                              placeholder="5.00 (0 for free)"
+                              className={`${inputCls} tabular-nums`}
+                            />
+                          </div>
+                        )}
+
+                        <div className={deliveryMode === 'self' ? '' : 'sm:col-span-2'}>
+                          <label className="block text-[11.5px] font-medium text-[#52525B] mb-1">
+                            Coverage Area Note (optional)
+                          </label>
+                          <input
+                            type="text"
+                            maxLength={160}
+                            value={deliveryAreaNote}
+                            onChange={(e) => setDeliveryAreaNote(e.target.value)}
+                            placeholder="e.g. Shah Alam, Subang & PJ only"
+                            className={inputCls}
+                          />
+                        </div>
+                      </div>
+
+                      {deliveryMode === 'runner_manual' && (
+                        <p className="text-[11.5px] text-[#52525B] bg-[#FAFAFA] border border-[#E4E4E7] rounded-lg px-3 py-2">
+                          Buyers enter their delivery address at checkout and are informed that you will arrange a runner (GrabExpress / Lalamove) and confirm the rider fee via WhatsApp.
+                        </p>
+                      )}
+
+                      {deliveryMode === 'lalamove' && (
+                        <div className="p-3.5 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] space-y-3">
+                          <span className="text-[12px] font-semibold text-[#18181B] flex items-center gap-1.5">
+                            <MapPin className="w-3.5 h-3.5 text-[#52525B]" />
+                            Lalamove Partner API Credentials
+                          </span>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            <div>
+                              <label className="block text-[11px] font-medium text-[#52525B] mb-1">
+                                Environment
+                              </label>
+                              <select
+                                value={lalamoveEnv}
+                                onChange={(e) =>
+                                  setLalamoveEnv(e.target.value as 'sandbox' | 'production')
+                                }
+                                className={inputCls}
+                              >
+                                <option value="sandbox">Sandbox (Testing)</option>
+                                <option value="production">Production (Live)</option>
+                              </select>
+                            </div>
+                            <div>
+                              <label className="block text-[11px] font-medium text-[#52525B] mb-1">
+                                Vehicle Type
+                              </label>
+                              <select
+                                value={lalamoveServiceType}
+                                onChange={(e) => setLalamoveServiceType(e.target.value)}
+                                className={inputCls}
+                              >
+                                <option value="MOTORCYCLE">Motorcycle</option>
+                                <option value="CAR">Car</option>
+                                <option value="VAN">Van</option>
+                              </select>
+                            </div>
+                            <div>
+                              <label className="block text-[11px] font-medium text-[#52525B] mb-1">
+                                API Key
+                              </label>
+                              <input
+                                type="text"
+                                value={lalamoveApiKey}
+                                onChange={(e) => setLalamoveApiKey(e.target.value)}
+                                placeholder="pk_test_..."
+                                className={`${inputCls} font-mono text-[12px]`}
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[11px] font-medium text-[#52525B] mb-1">
+                                API Secret{' '}
+                                {hasLalamoveSecret && (
+                                  <span className="text-emerald-700 font-semibold">(saved)</span>
+                                )}
+                              </label>
+                              <input
+                                type="password"
+                                value={lalamoveApiSecret}
+                                onChange={(e) => setLalamoveApiSecret(e.target.value)}
+                                placeholder={
+                                  hasLalamoveSecret ? '•••••••• (unchanged)' : 'sk_test_...'
+                                }
+                                className={`${inputCls} font-mono text-[12px]`}
+                              />
+                            </div>
+                          </div>
+                          <p className="text-[11px] text-[#71717A] font-mono break-all">
+                            Webhook: {window.location.origin}/api/webhooks/lalamove
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="px-5 py-3 bg-[#FAFAFA] border-t border-[#E4E4E7] flex items-center justify-between gap-3">
+                <span className="text-[11.5px] text-[#71717A]">
+                  {savedFulfillment
+                    ? 'All fulfillment settings saved.'
+                    : 'Saves Pickup, Postage, and Delivery together.'}
+                </span>
+                <button
+                  type="submit"
+                  disabled={savingFulfillment}
+                  className="h-8.5 px-4 rounded-lg bg-[#18181B] hover:bg-[#09090B] text-white text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 shrink-0"
+                >
+                  {savingFulfillment ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : savedFulfillment ? (
+                    <Check className="w-3.5 h-3.5" />
+                  ) : null}
+                  <span>{savedFulfillment ? 'Saved' : 'Save Fulfillment'}</span>
+                </button>
+              </div>
+            </form>
+          )}
+
+          {/* 4. PAYMENTS (DuitNow Label + QR unified) */}
+          {activeSection === 'payments' && (
+            <form
+              onSubmit={handleSavePayments}
+              className="bg-white rounded-xl border border-[#E4E4E7] overflow-hidden"
+            >
+              <div className="px-5 py-4 border-b border-[#E4E4E7]">
+                <h2 className="font-display text-[15px] font-bold text-[#18181B]">
+                  DuitNow QR Payments
+                </h2>
+                <p className="text-[12px] text-[#71717A] mt-0.5">
+                  Shown to customers who select DuitNow QR at checkout. Stored securely in Cloudflare R2.
+                </p>
+              </div>
+
+              <div className="p-5 grid grid-cols-1 sm:grid-cols-[1fr_230px] gap-5 items-start">
+                <div className="space-y-4">
+                  <div>
+                    <label
+                      htmlFor="duitnow-label-input"
+                      className="block text-[12.5px] font-semibold text-[#18181B] mb-1"
+                    >
+                      Account Label
+                    </label>
+                    <input
+                      id="duitnow-label-input"
+                      type="text"
+                      value={duitnowLabel}
+                      onChange={(e) => setDuitnowLabel(e.target.value)}
+                      placeholder="e.g. Blee.my Store Sdn Bhd"
+                      className={inputCls}
+                    />
+                    <p className="text-[11.5px] text-[#71717A] mt-1.5">
+                      Displayed under your QR code so buyers can confirm the recipient name before transferring.
+                    </p>
+                  </div>
+
+                  <div className="rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] p-3 text-[11.5px] text-[#52525B] space-y-1">
+                    <p className="font-semibold text-[#18181B]">How DuitNow verification works</p>
+                    <p>
+                      Buyers scan your QR, upload their payment slip at checkout, and the receipt appears inside your Orders ticket for 1-tap verification.
+                    </p>
+                  </div>
+                </div>
+
+                {/* QR Upload & Preview Box */}
+                <div className="space-y-2.5">
+                  <div className="aspect-square w-full rounded-xl border border-dashed border-[#D4D4D8] bg-[#FAFAFA] flex items-center justify-center p-3">
+                    {qrUrl ? (
+                      <img
+                        src={qrUrl}
+                        alt="Store DuitNow QR"
+                        className="max-h-full max-w-full object-contain rounded-lg bg-white p-1.5 border border-[#E4E4E7]"
+                      />
+                    ) : (
+                      <div className="text-center text-[#A1A1AA]">
+                        <QrCode className="w-8 h-8 mx-auto mb-1.5 opacity-60" />
+                        <p className="text-[11.5px]">No QR uploaded</p>
+                      </div>
+                    )}
+                  </div>
+
+                  <input
+                    ref={fileRef}
+                    type="file"
+                    accept="image/*"
+                    onChange={handleQrUpload}
+                    className="hidden"
+                  />
+
                   <button
                     type="button"
-                    disabled={uploadingHero}
-                    onClick={() => heroFileRef.current?.click()}
-                    className="h-8 px-3 rounded-lg border border-[#D4D4D8] bg-white hover:bg-[#F4F4F5] text-[#18181B] text-[11.5px] font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                    disabled={uploadingQr}
+                    onClick={() => fileRef.current?.click()}
+                    className="w-full h-8.5 rounded-lg border border-[#D4D4D8] bg-white hover:bg-[#F4F4F5] text-[#18181B] text-[12px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
                   >
-                    {uploadingHero ? (
+                    {uploadingQr ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
                     ) : (
                       <Upload className="w-3.5 h-3.5" />
                     )}
-                    <span>{heroImageUrl ? 'Replace Cover' : 'Upload Cover'}</span>
+                    <span>
+                      {uploadingQr ? 'Uploading...' : qrUrl ? 'Replace QR' : 'Upload DuitNow QR'}
+                    </span>
                   </button>
-                  {heroImageUrl && (
-                    <button
-                      type="button"
-                      disabled={uploadingHero}
-                      onClick={handleRemoveHeroImage}
-                      className="h-8 px-2.5 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-[11.5px] font-semibold cursor-pointer disabled:opacity-60"
-                    >
-                      Remove
-                    </button>
-                  )}
                 </div>
-                <p className="text-[11px] text-[#71717A]">
-                  Displayed as your top profile cover banner.
-                </p>
               </div>
-            </div>
-          </div>
-        </div>
 
-        {/* Social & Custom Shortlinks */}
-        <div className="pt-2 border-t border-[#F4F4F5] space-y-2.5">
-          <span className="text-[12px] font-semibold text-[#18181B] flex items-center gap-1.5">
-            <Link2 className="w-3.5 h-3.5 text-[#059669]" />
-            Social &amp; Custom Links (optional · enter @username or full URL)
-          </span>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-            <div>
-              <label className="block text-[11px] font-medium text-[#52525B] mb-1">
-                Instagram
-              </label>
-              <input
-                type="text"
-                maxLength={200}
-                value={instagramUrl}
-                onChange={(e) => setInstagramUrl(e.target.value)}
-                placeholder="@yourshop"
-                className="w-full h-9 px-3 rounded-xl border border-[#D4D4D8] text-[12px] focus:outline-none focus:border-[#18181B]"
-              />
-            </div>
-            <div>
-              <label className="block text-[11px] font-medium text-[#52525B] mb-1">
-                Threads
-              </label>
-              <input
-                type="text"
-                maxLength={200}
-                value={threadsUrl}
-                onChange={(e) => setThreadsUrl(e.target.value)}
-                placeholder="@yourshop"
-                className="w-full h-9 px-3 rounded-xl border border-[#D4D4D8] text-[12px] focus:outline-none focus:border-[#18181B]"
-              />
-            </div>
-            <div>
-              <label className="block text-[11px] font-medium text-[#52525B] mb-1">
-                TikTok
-              </label>
-              <input
-                type="text"
-                maxLength={200}
-                value={tiktokUrl}
-                onChange={(e) => setTiktokUrl(e.target.value)}
-                placeholder="@yourshop"
-                className="w-full h-9 px-3 rounded-xl border border-[#D4D4D8] text-[12px] focus:outline-none focus:border-[#18181B]"
-              />
-            </div>
-            <div>
-              <label className="block text-[11px] font-medium text-[#52525B] mb-1">
-                Custom URL
-              </label>
-              <input
-                type="text"
-                maxLength={240}
-                value={customUrl}
-                onChange={(e) => setCustomUrl(e.target.value)}
-                placeholder="shopee.com.my/yourshop"
-                className="w-full h-9 px-3 rounded-xl border border-[#D4D4D8] text-[12px] focus:outline-none focus:border-[#18181B]"
-              />
-            </div>
-          </div>
-        </div>
-
-        <div className="flex justify-end pt-2 border-t border-[#F4F4F5]">
-          <button
-            type="submit"
-            disabled={savingHero}
-            className="h-9 px-4 rounded-xl bg-[#18181B] hover:bg-[#09090B] text-white text-[12.5px] font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
-          >
-            {savingHero ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            ) : savedHero ? (
-              <Check className="w-3.5 h-3.5" />
-            ) : null}
-            <span>{savedHero ? 'Profile Saved' : 'Save Profile'}</span>
-          </button>
-        </div>
-      </form>
-
-      {/* 1. Self-Pickup Settings Card */}
-      <form
-        onSubmit={handleSavePickup}
-        className="lg:col-span-2 bg-white rounded-2xl border border-[#E4E4E7] p-5 space-y-4"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="font-display text-[16px] font-bold text-[#18181B] flex items-center gap-2">
-              <Store className="w-4 h-4 text-[#18181B]" />
-              Self-Pickup
-            </h2>
-            <p className="text-[12px] text-[#71717A] mt-0.5">
-              Let customers collect orders from your address. Turn off if you are online-only.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => setPickupEnabled((v) => !v)}
-            className={`h-8 px-3.5 rounded-full text-[12px] font-semibold cursor-pointer transition-colors ${
-              pickupEnabled ? 'bg-emerald-600 text-white' : 'bg-stone-200 text-stone-700'
-            }`}
-          >
-            {pickupEnabled ? 'Pickup Enabled' : 'Pickup Off'}
-          </button>
-        </div>
-
-        {pickupEnabled && (
-          <div className="pt-3 border-t border-[#F4F4F5] space-y-3">
-            <div>
-              <label className="block text-[12px] font-medium text-[#52525B] mb-1">
-                Pickup Address (shown to buyer at checkout)
-              </label>
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  value={pickupAddress}
-                  onChange={(e) => setPickupAddress(e.target.value)}
-                  placeholder="No 12, Jalan Bukit Bintang, 55100 Kuala Lumpur"
-                  className="flex-1 h-10 px-3 rounded-xl border border-[#D4D4D8] text-[12.5px]"
-                />
+              <div className="px-5 py-3 bg-[#FAFAFA] border-t border-[#E4E4E7] flex items-center justify-between gap-3">
+                <span className="text-[11.5px] text-[#71717A]">
+                  {savedPayments ? 'Payment settings saved.' : 'QR uploads save automatically.'}
+                </span>
                 <button
-                  type="button"
-                  disabled={geocoding}
-                  onClick={handleLookupPickup}
-                  title="Pin on map for Google Maps link"
-                  className="h-10 px-3 rounded-xl border border-[#D4D4D8] bg-[#FAFAFA] hover:bg-[#ECFDF5] text-[#18181B] text-[12px] font-semibold flex items-center gap-1 cursor-pointer shrink-0"
+                  type="submit"
+                  disabled={savingPayments}
+                  className="h-8.5 px-4 rounded-lg bg-[#18181B] hover:bg-[#09090B] text-white text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 shrink-0"
                 >
-                  {geocoding ? (
+                  {savingPayments ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    <Search className="w-3.5 h-3.5" />
-                  )}
-                  Pin
+                  ) : savedPayments ? (
+                    <Check className="w-3.5 h-3.5" />
+                  ) : null}
+                  <span>{savedPayments ? 'Saved' : 'Save Payments'}</span>
                 </button>
               </div>
-              {pickupLat && pickupLng && (
-                <p className="text-[11px] text-emerald-700 mt-1">
-                  Map pin saved ({pickupLat}, {pickupLng}) — buyers get a 1-tap Google Maps link.
-                </p>
-              )}
-            </div>
+            </form>
+          )}
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-[12px] font-medium text-[#52525B] mb-1">
-                  Pickup Hours / Instructions (optional)
-                </label>
-                <input
-                  type="text"
-                  maxLength={240}
-                  value={pickupInstructions}
-                  onChange={(e) => setPickupInstructions(e.target.value)}
-                  placeholder="e.g. Mon–Sat 10am–6pm · WhatsApp before coming"
-                  className="w-full h-10 px-3 rounded-xl border border-[#D4D4D8] text-[12.5px]"
-                />
-              </div>
-              <div>
-                <label className="block text-[12px] font-medium text-[#52525B] mb-1">
-                  Store WhatsApp / Phone
-                </label>
-                <input
-                  type="tel"
-                  value={pickupPhone}
-                  onChange={(e) => setPickupPhone(e.target.value)}
-                  placeholder="+60123456789"
-                  className="w-full h-10 px-3 rounded-xl border border-[#D4D4D8] text-[12.5px]"
-                />
-              </div>
-            </div>
-          </div>
-        )}
-
-        <div className="flex justify-end pt-2 border-t border-[#F4F4F5]">
-          <button
-            type="submit"
-            disabled={savingPickup}
-            className="h-9 px-4 rounded-xl bg-[#18181B] hover:bg-[#09090B] text-white text-[12.5px] font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
-          >
-            {savingPickup ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            ) : savedPickup ? (
-              <Check className="w-3.5 h-3.5" />
-            ) : null}
-            <span>{savedPickup ? 'Pickup Saved' : 'Save Pickup'}</span>
-          </button>
-        </div>
-      </form>
-
-      {/* 2. Shipping / Postage Settings Card */}
-      <form
-        onSubmit={handleSavePostage}
-        className="lg:col-span-2 bg-white rounded-2xl border border-[#E4E4E7] p-5 space-y-4"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="font-display text-[16px] font-bold text-[#18181B] flex items-center gap-2">
-              <Package className="w-4 h-4 text-[#18181B]" />
-              Shipping / Postage (Courier)
-            </h2>
-            <p className="text-[12px] text-[#71717A] mt-0.5">
-              Nationwide courier shipping. West/East MY is auto-detected from the buyer&apos;s state.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => setPostageEnabled((v) => !v)}
-            className={`h-8 px-3.5 rounded-full text-[12px] font-semibold cursor-pointer transition-colors ${
-              postageEnabled ? 'bg-emerald-600 text-white' : 'bg-stone-200 text-stone-700'
-            }`}
-          >
-            {postageEnabled ? 'Postage Enabled' : 'Postage Off'}
-          </button>
-        </div>
-
-        {postageEnabled && (
-          <div className="pt-3 border-t border-[#F4F4F5] space-y-3">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div>
-                <label className="block text-[11.5px] font-medium text-[#52525B] mb-1">
-                  West MY ({store.currency})
-                </label>
-                <input
-                  type="number"
-                  step="0.50"
-                  min="0"
-                  value={postageWestStr}
-                  onChange={(e) => setPostageWestStr(e.target.value)}
-                  className="w-full h-10 px-3 rounded-xl border border-[#D4D4D8] text-[13px] tabular-nums"
-                />
-              </div>
-              <div>
-                <label className="block text-[11.5px] font-medium text-[#52525B] mb-1">
-                  East MY ({store.currency})
-                </label>
-                <input
-                  type="number"
-                  step="0.50"
-                  min="0"
-                  value={postageEastStr}
-                  onChange={(e) => setPostageEastStr(e.target.value)}
-                  className="w-full h-10 px-3 rounded-xl border border-[#D4D4D8] text-[13px] tabular-nums"
-                />
-              </div>
-              <div>
-                <label className="block text-[11.5px] font-medium text-[#52525B] mb-1">
-                  Free Shipping Above ({store.currency})
-                </label>
-                <input
-                  type="number"
-                  step="1"
-                  min="0"
-                  value={freePostageStr}
-                  onChange={(e) => setFreePostageStr(e.target.value)}
-                  placeholder="Optional"
-                  className="w-full h-10 px-3 rounded-xl border border-[#D4D4D8] text-[13px] tabular-nums"
-                />
-              </div>
-            </div>
-
-            <div>
-              <button
-                type="button"
-                onClick={() => setShowWeightRates((v) => !v)}
-                className="text-[11.5px] font-semibold text-[#18181B] hover:underline cursor-pointer"
-              >
-                {showWeightRates
-                  ? 'Hide weight-based extra rates'
-                  : '+ Add weight-based extra rate per kg (optional)'}
-              </button>
-              {showWeightRates && (
-                <div className="grid grid-cols-2 gap-3 mt-2.5 p-3 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7]">
-                  <div>
-                    <label className="block text-[11.5px] font-medium text-[#52525B] mb-1">
-                      West MY extra / kg ({store.currency})
-                    </label>
-                    <input
-                      type="number"
-                      step="0.50"
-                      min="0"
-                      value={postageWestPerKgStr}
-                      onChange={(e) => setPostageWestPerKgStr(e.target.value)}
-                      className="w-full h-9 px-3 rounded-xl border border-[#D4D4D8] bg-white text-[12.5px] tabular-nums"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11.5px] font-medium text-[#52525B] mb-1">
-                      East MY extra / kg ({store.currency})
-                    </label>
-                    <input
-                      type="number"
-                      step="0.50"
-                      min="0"
-                      value={postageEastPerKgStr}
-                      onChange={(e) => setPostageEastPerKgStr(e.target.value)}
-                      className="w-full h-9 px-3 rounded-xl border border-[#D4D4D8] bg-white text-[12.5px] tabular-nums"
-                    />
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
-        <div className="flex justify-end pt-2 border-t border-[#F4F4F5]">
-          <button
-            type="submit"
-            disabled={savingPostage}
-            className="h-9 px-4 rounded-xl bg-[#18181B] hover:bg-[#09090B] text-white text-[12.5px] font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
-          >
-            {savingPostage ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            ) : savedPostage ? (
-              <Check className="w-3.5 h-3.5" />
-            ) : null}
-            <span>{savedPostage ? 'Postage Saved' : 'Save Postage'}</span>
-          </button>
-        </div>
-      </form>
-
-      {/* 3. Local Delivery Settings Card */}
-      <form
-        onSubmit={handleSaveDelivery}
-        className="lg:col-span-2 bg-white rounded-2xl border border-[#E4E4E7] p-5 space-y-4"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="font-display text-[16px] font-bold text-[#18181B] flex items-center gap-2">
-              <Bike className="w-4 h-4 text-[#18181B]" />
-              Local Delivery
-            </h2>
-            <p className="text-[12px] text-[#71717A] mt-0.5">
-              Same-day or local area delivery — either delivered by you or via a runner.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => setDeliveryEnabled((v) => !v)}
-            className={`h-8 px-3.5 rounded-full text-[12px] font-semibold cursor-pointer transition-colors ${
-              deliveryEnabled ? 'bg-emerald-600 text-white' : 'bg-stone-200 text-stone-700'
-            }`}
-          >
-            {deliveryEnabled ? 'Delivery Enabled' : 'Delivery Off'}
-          </button>
-        </div>
-
-        {deliveryEnabled && (
-          <div className="pt-3 border-t border-[#F4F4F5] space-y-3.5">
-            {/* Simple 3-Mode Delivery Selector */}
-            <div>
-              <label className="block text-[11.5px] font-medium text-[#52525B] mb-1.5">
-                How do you deliver?
-              </label>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                {(
-                  [
-                    {
-                      id: 'self',
-                      title: 'I Deliver Myself',
-                      desc: 'Flat fee or free local delivery',
-                    },
-                    {
-                      id: 'runner_manual',
-                      title: 'Book Runner Manually',
-                      desc: 'GrabExpress / Lalamove via WhatsApp',
-                    },
-                    {
-                      id: 'lalamove',
-                      title: 'Lalamove Auto-Quote',
-                      desc: 'Live rider fee via Partner API',
-                    },
-                  ] as const
-                ).map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => setDeliveryMode(opt.id)}
-                    className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
-                      deliveryMode === opt.id
-                        ? 'border-[#18181B] bg-[#ECFDF5]/60'
-                        : 'border-[#E4E4E7] bg-white hover:border-[#C5D2CA]'
-                    }`}
-                  >
-                    <span className="block text-[12.5px] font-bold text-[#18181B]">
-                      {opt.title}
-                    </span>
-                    <span className="block text-[11px] text-[#52525B] mt-0.5">{opt.desc}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Mode-Specific Fields */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {deliveryMode === 'self' && (
+          {/* 5. DEMO DATA */}
+          {activeSection === 'data' && (
+            <div className="bg-white rounded-xl border border-[#E4E4E7] overflow-hidden">
+              <div className="px-5 py-4 border-b border-[#E4E4E7] flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <label className="block text-[12px] font-medium text-[#52525B] mb-1">
-                    Delivery Flat Fee ({store.currency})
-                  </label>
-                  <input
-                    type="number"
-                    step="0.50"
-                    min="0"
-                    value={selfDeliveryFeeStr}
-                    onChange={(e) => setSelfDeliveryFeeStr(e.target.value)}
-                    placeholder="5.00 (0 for free)"
-                    className="w-full h-10 px-3 rounded-xl border border-[#D4D4D8] text-[12.5px] tabular-nums"
-                  />
+                  <h2 className="font-display text-[15px] font-bold text-[#18181B]">Demo Data</h2>
+                  <p className="text-[12px] text-[#71717A] mt-0.5">
+                    Populate 14 days of realistic sample orders to preview Orders and Analytics.
+                  </p>
                 </div>
-              )}
+                <span className="text-[11.5px] font-semibold text-[#52525B] tabular-nums">
+                  {demoCounts.demoOrders > 0 || demoCounts.demoProducts > 0
+                    ? `${demoCounts.demoOrders} demo orders${
+                        demoCounts.demoProducts > 0
+                          ? ` · ${demoCounts.demoProducts} demo products`
+                          : ''
+                      }`
+                    : 'No demo data'}
+                </span>
+              </div>
 
-              <div className={deliveryMode === 'self' ? '' : 'sm:col-span-2'}>
-                <label className="block text-[12px] font-medium text-[#52525B] mb-1">
-                  Coverage Area Note (optional)
-                </label>
-                <input
-                  type="text"
-                  maxLength={160}
-                  value={deliveryAreaNote}
-                  onChange={(e) => setDeliveryAreaNote(e.target.value)}
-                  placeholder="e.g. Shah Alam, Subang & PJ only"
-                  className="w-full h-10 px-3 rounded-xl border border-[#D4D4D8] text-[12.5px]"
-                />
+              <div className="p-5 space-y-3">
+                <p className="text-[12px] text-[#52525B] leading-relaxed">
+                  Includes sample Postage, Delivery, Self-Pickup, and POS orders with profit margins. Clearing demo data only removes tagged demo records and never touches your real store orders or products.
+                </p>
+
+                {demoMessage && (
+                  <p className="text-[12px] font-medium text-[#18181B] bg-[#FAFAFA] border border-[#E4E4E7] rounded-lg px-3 py-2">
+                    {demoMessage}
+                  </p>
+                )}
+              </div>
+
+              <div className="px-5 py-3 bg-[#FAFAFA] border-t border-[#E4E4E7] flex flex-wrap items-center justify-end gap-2">
+                <button
+                  type="button"
+                  disabled={
+                    demoBusy !== null ||
+                    (demoCounts.demoOrders === 0 && demoCounts.demoProducts === 0)
+                  }
+                  onClick={handleClearDemo}
+                  className={`h-8.5 px-3.5 rounded-lg text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors disabled:opacity-45 disabled:cursor-not-allowed ${
+                    confirmClearDemo
+                      ? 'bg-rose-600 hover:bg-rose-700 text-white'
+                      : 'border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700'
+                  }`}
+                >
+                  {demoBusy === 'clear' ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Trash2 className="w-3.5 h-3.5" />
+                  )}
+                  <span>
+                    {demoBusy === 'clear'
+                      ? 'Clearing...'
+                      : confirmClearDemo
+                      ? 'Click Again to Clear'
+                      : 'Clear Demo Data'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={demoBusy !== null}
+                  onClick={handleSeedDemo}
+                  className="h-8.5 px-4 rounded-lg bg-[#18181B] hover:bg-[#09090B] text-white text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                >
+                  {demoBusy === 'seed' ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Database className="w-3.5 h-3.5" />
+                  )}
+                  <span>{demoBusy === 'seed' ? 'Seeding...' : 'Seed Demo Data'}</span>
+                </button>
               </div>
             </div>
-
-            {deliveryMode === 'runner_manual' && (
-              <p className="text-[12px] text-[#52525B] bg-[#FAFAFA] border border-[#E4E4E7] rounded-xl px-3.5 py-2.5">
-                Buyers enter their delivery address at checkout and see that a runner (GrabExpress / Lalamove) will be booked by you, with the rider fee confirmed via WhatsApp.
-              </p>
-            )}
-
-            {deliveryMode === 'lalamove' && (
-              <div className="p-3.5 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-3">
-                <span className="text-[12px] font-semibold text-[#18181B] flex items-center gap-1.5">
-                  <MapPin className="w-3.5 h-3.5 text-[#18181B]" />
-                  Lalamove Partner API Credentials
-                </span>
-                <div className="grid grid-cols-2 gap-2.5">
-                  <div>
-                    <label className="block text-[11px] font-medium text-[#52525B] mb-1">
-                      Environment
-                    </label>
-                    <select
-                      value={lalamoveEnv}
-                      onChange={(e) => setLalamoveEnv(e.target.value as 'sandbox' | 'production')}
-                      className="w-full h-9 px-2.5 rounded-xl border border-[#D4D4D8] bg-white text-[12px]"
-                    >
-                      <option value="sandbox">Sandbox (Testing)</option>
-                      <option value="production">Production (Live)</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-medium text-[#52525B] mb-1">
-                      Vehicle Type
-                    </label>
-                    <select
-                      value={lalamoveServiceType}
-                      onChange={(e) => setLalamoveServiceType(e.target.value)}
-                      className="w-full h-9 px-2.5 rounded-xl border border-[#D4D4D8] bg-white text-[12px]"
-                    >
-                      <option value="MOTORCYCLE">Motorcycle</option>
-                      <option value="CAR">Car</option>
-                      <option value="VAN">Van</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-medium text-[#52525B] mb-1">
-                      API Key
-                    </label>
-                    <input
-                      type="text"
-                      value={lalamoveApiKey}
-                      onChange={(e) => setLalamoveApiKey(e.target.value)}
-                      placeholder="pk_test_..."
-                      className="w-full h-9 px-2.5 rounded-xl border border-[#D4D4D8] bg-white text-[12px] font-mono"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-medium text-[#52525B] mb-1">
-                      API Secret {hasLalamoveSecret && <span className="text-emerald-700">(saved)</span>}
-                    </label>
-                    <input
-                      type="password"
-                      value={lalamoveApiSecret}
-                      onChange={(e) => setLalamoveApiSecret(e.target.value)}
-                      placeholder={hasLalamoveSecret ? '•••••••• (unchanged)' : 'sk_test_...'}
-                      className="w-full h-9 px-2.5 rounded-xl border border-[#D4D4D8] bg-white text-[12px] font-mono"
-                    />
-                  </div>
-                </div>
-                <p className="text-[11px] text-[#71717A] font-mono">
-                  Webhook: {window.location.origin}/api/webhooks/lalamove
-                </p>
-              </div>
-            )}
-          </div>
-        )}
-
-        <div className="flex justify-end pt-2 border-t border-[#F4F4F5]">
-          <button
-            type="submit"
-            disabled={savingDelivery}
-            className="h-9 px-4 rounded-xl bg-[#18181B] hover:bg-[#09090B] text-white text-[12.5px] font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
-          >
-            {savingDelivery ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            ) : savedDelivery ? (
-              <Check className="w-3.5 h-3.5" />
-            ) : null}
-            <span>{savedDelivery ? 'Delivery Saved' : 'Save Delivery'}</span>
-          </button>
-        </div>
-      </form>
-
-      {/* 4. Demo Data Card (Seed & Safely Clear Back) */}
-      <div className="lg:col-span-2 bg-white rounded-2xl border border-[#E4E4E7] p-5 space-y-3.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="font-display text-[16px] font-bold text-[#18181B] flex items-center gap-2">
-              <Database className="w-4 h-4 text-[#18181B]" />
-              Demo Data
-            </h2>
-            <p className="text-[12px] text-[#71717A] mt-0.5">
-              Populate 14 days of realistic sample orders (Postage, Delivery, Pickup, POS &amp; profit margins) to test Orders and Analytics. Clearing only removes demo records and never touches real data.
-            </p>
-          </div>
-          <span
-            className={`px-3 py-1 rounded-full text-[11.5px] font-semibold tabular-nums shrink-0 ${
-              demoCounts.demoOrders > 0 || demoCounts.demoProducts > 0
-                ? 'bg-[#ECFDF5] text-[#18181B]'
-                : 'bg-stone-100 text-stone-600'
-            }`}
-          >
-            {demoCounts.demoOrders > 0 || demoCounts.demoProducts > 0
-              ? `${demoCounts.demoOrders} demo orders${
-                  demoCounts.demoProducts > 0 ? ` · ${demoCounts.demoProducts} demo products` : ''
-                }`
-              : 'No demo data'}
-          </span>
-        </div>
-
-        {demoMessage && (
-          <p className="text-[12px] font-medium text-[#18181B] bg-[#ECFDF5] border border-[#D4D4D8] rounded-xl px-3.5 py-2">
-            {demoMessage}
-          </p>
-        )}
-
-        <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-[#F4F4F5]">
-          <button
-            type="button"
-            disabled={
-              demoBusy !== null || (demoCounts.demoOrders === 0 && demoCounts.demoProducts === 0)
-            }
-            onClick={handleClearDemo}
-            className={`h-9 px-3.5 rounded-xl text-[12.5px] font-semibold flex items-center gap-1.5 cursor-pointer transition-colors disabled:opacity-45 disabled:cursor-not-allowed ${
-              confirmClearDemo
-                ? 'bg-rose-600 hover:bg-rose-700 text-white'
-                : 'border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700'
-            }`}
-          >
-            {demoBusy === 'clear' ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            ) : (
-              <Trash2 className="w-3.5 h-3.5" />
-            )}
-            <span>
-              {demoBusy === 'clear'
-                ? 'Clearing...'
-                : confirmClearDemo
-                ? 'Click Again to Clear Demo'
-                : 'Clear Demo Data'}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            disabled={demoBusy !== null}
-            onClick={handleSeedDemo}
-            className="h-9 px-4 rounded-xl bg-[#18181B] hover:bg-[#09090B] text-white text-[12.5px] font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
-          >
-            {demoBusy === 'seed' ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            ) : (
-              <Database className="w-3.5 h-3.5" />
-            )}
-            <span>{demoBusy === 'seed' ? 'Seeding...' : 'Seed Demo Data'}</span>
-          </button>
+          )}
         </div>
       </div>
     </div>

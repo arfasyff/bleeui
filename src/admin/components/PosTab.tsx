@@ -6,7 +6,6 @@ import {
   Grid2x2,
   Grid3x3,
   Loader2,
-  MessageCircle,
   Minus,
   Plus,
   QrCode,
@@ -19,10 +18,8 @@ import {
   WifiOff,
   X,
 } from 'lucide-react';
-import {
-  CategoryIcon,
-  ProductIllustration,
-} from '../../components/illustrations/MenuIllustrations';
+import { WhatsAppIcon } from '../../components/icons/WhatsAppIcon';
+import { ProductIllustration } from '../../components/illustrations/MenuIllustrations';
 import { ProductSheet } from '../../components/modals/ProductSheet';
 import { getPathStoreSlug } from '../../lib/tenantContext';
 import { buildWhatsAppUrl, formatOrderReceiptText } from '../../lib/whatsapp';
@@ -75,12 +72,15 @@ export const PosTab: React.FC<PosTabProps> = ({ currency, storeName }) => {
 
   const [selectedCatId, setSelectedCatId] = useState<string>('');
   const [search, setSearch] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
   const [compactGrid, setCompactGrid] = useState(false);
   const [mobileTicketOpen, setMobileTicketOpen] = useState(false);
   const [customizingProduct, setCustomizingProduct] = useState<MenuItem | null>(null);
 
-  // Refs for scroll-sync between POS Category Rail and Sectioned Product Feed
+  // Refs for scroll-sync between POS Category Strip and Sectioned Product Feed
   const feedRef = useRef<HTMLDivElement | null>(null);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const categoryBtnRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const sectionRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const isProgrammaticScroll = useRef(false);
 
@@ -332,6 +332,7 @@ export const PosTab: React.FC<PosTabProps> = ({ currency, storeName }) => {
         throw new TypeError('Offline');
       }
       const res = await adminApi.createPosOrder(payload);
+      window.dispatchEvent(new Event('bleemy:orders-changed'));
 
       setLastSubmitted({
         queueNumber: res.order.queueNumber,
@@ -394,8 +395,16 @@ export const PosTab: React.FC<PosTabProps> = ({ currency, storeName }) => {
       .filter((sec) => sec.items.length > 0);
   }, [categories, items, query]);
 
+  useEffect(() => {
+    const activeBtn = categoryBtnRefs.current[selectedCatId];
+    if (activeBtn) {
+      activeBtn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+    }
+  }, [selectedCatId]);
+
   const handleRailClick = (categoryId: string) => {
     setSearch('');
+    setSearchOpen(false);
     setSelectedCatId(categoryId);
     const container = feedRef.current;
     const target = sectionRefs.current[categoryId];
@@ -442,26 +451,23 @@ export const PosTab: React.FC<PosTabProps> = ({ currency, storeName }) => {
   const renderTicketCard = (isSheet: boolean) => (
     <div
       className={`bg-white flex flex-col overflow-hidden ${
-        isSheet
-          ? 'rounded-t-2xl max-h-[88dvh] w-full shadow-2xl animate-sheet-up'
-          : 'rounded-2xl border border-[#E4E4E7]'
+        isSheet ? 'rounded-t-2xl max-h-[88dvh] w-full shadow-2xl animate-sheet-up' : 'h-full'
       }`}
     >
       {isSheet && (
         <div
-          className="w-9 h-1 bg-[#D4D4D8] rounded-full mx-auto mt-3 mb-1 shrink-0"
+          className="w-9 h-1 bg-[#D4D4D8] rounded-full mx-auto mt-2.5 mb-0.5 shrink-0"
           aria-hidden="true"
         />
       )}
 
-      {/* Ticket Header */}
-      <div className="px-4 py-3 border-b border-[#E4E4E7] flex items-center justify-between shrink-0">
-        <div className="flex items-center gap-2">
-          <ShoppingBag className="w-4 h-4 text-[#18181B]" />
-          <h2 className="font-display text-[15px] font-bold text-[#18181B]">Current Ticket</h2>
+      {/* Slim Ticket Header */}
+      <div className="h-11 px-3.5 border-b border-[#E4E4E7] flex items-center justify-between shrink-0">
+        <div className="flex items-baseline gap-1.5 min-w-0">
+          <h2 className="font-display text-[13.5px] font-bold text-[#18181B]">Ticket</h2>
           {totalCount > 0 && (
-            <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#ECFDF5] text-[#18181B] tabular-nums">
-              {totalCount}
+            <span className="text-[11.5px] font-medium text-[#71717A] tabular-nums">
+              · {totalCount}
             </span>
           )}
         </div>
@@ -480,7 +486,7 @@ export const PosTab: React.FC<PosTabProps> = ({ currency, storeName }) => {
               type="button"
               aria-label="Close ticket"
               onClick={() => setMobileTicketOpen(false)}
-              className="w-8 h-8 rounded-full hover:bg-[#F4F4F5] flex items-center justify-center text-[#52525B] cursor-pointer"
+              className="w-7 h-7 rounded-lg hover:bg-[#F4F4F5] flex items-center justify-center text-[#52525B] cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -490,18 +496,18 @@ export const PosTab: React.FC<PosTabProps> = ({ currency, storeName }) => {
 
       {/* Last Submitted Success Banner */}
       {lastSubmitted && ticket.length === 0 && (
-        <div className="m-3 p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-center space-y-1.5">
-          <CheckCircle2 className="w-7 h-7 text-emerald-600 mx-auto" />
-          <p className="text-[11.5px] font-semibold text-emerald-800">
+        <div className="m-3 p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-center space-y-1 shrink-0">
+          <CheckCircle2 className="w-6 h-6 text-emerald-600 mx-auto" />
+          <p className="text-[11px] font-semibold text-emerald-800">
             {lastSubmitted.offline ? 'Saved Offline (Will Sync)' : 'Order Recorded · Queue'}
           </p>
-          <p className="font-display text-[28px] font-extrabold text-[#18181B] tabular-nums leading-none">
+          <p className="font-display text-[24px] font-extrabold text-[#18181B] tabular-nums leading-none">
             {lastSubmitted.queueNumber}
           </p>
-          <p className="text-[12.5px] text-emerald-900 tabular-nums">
+          <p className="text-[12px] text-emerald-900 tabular-nums">
             Total: {currency} {lastSubmitted.total.toFixed(2)}
             {lastSubmitted.change !== null && lastSubmitted.change > 0 && (
-              <strong className="ml-2">
+              <strong className="ml-1.5">
                 · Change: {currency} {lastSubmitted.change.toFixed(2)}
               </strong>
             )}
@@ -511,9 +517,9 @@ export const PosTab: React.FC<PosTabProps> = ({ currency, storeName }) => {
               href={buildWhatsAppUrl(lastSubmitted.receiptText)}
               target="_blank"
               rel="noreferrer"
-              className="mt-1.5 inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-lg bg-[#25D366] hover:bg-[#1EBE5D] text-white text-[11.5px] font-semibold transition-colors"
+              className="mt-1 inline-flex items-center justify-center gap-1.5 h-7.5 px-3 rounded-lg bg-white hover:bg-[#F4F4F5] border border-[#D4D4D8] text-[#18181B] text-[11px] font-semibold transition-colors"
             >
-              <MessageCircle className="w-3.5 h-3.5" />
+              <WhatsAppIcon className="w-3.5 h-3.5 text-[#25D366] shrink-0" />
               WhatsApp Receipt
             </a>
           )}
@@ -524,7 +530,7 @@ export const PosTab: React.FC<PosTabProps> = ({ currency, storeName }) => {
                 setLastSubmitted(null);
                 setMobileTicketOpen(false);
               }}
-              className="mt-2 w-full h-10 rounded-xl bg-[#18181B] text-white text-[13px] font-semibold cursor-pointer"
+              className="mt-1.5 w-full h-9 rounded-lg bg-[#18181B] text-white text-[12.5px] font-semibold cursor-pointer"
             >
               Next Customer
             </button>
@@ -533,25 +539,28 @@ export const PosTab: React.FC<PosTabProps> = ({ currency, storeName }) => {
       )}
 
       {/* Ticket Line Items */}
-      <div className="divide-y divide-[#F4F4F5] flex-1 max-h-[300px] overflow-y-auto px-4">
+      <div className="divide-y divide-[#F4F4F5] flex-1 min-h-0 overflow-y-auto px-3.5 no-scrollbar">
         {ticket.length === 0 ? (
-          <div className="py-10 text-center text-[12.5px] text-[#71717A]">
-            Tap products to start an order.
+          <div className="h-full min-h-[120px] flex flex-col items-center justify-center text-center py-6">
+            <ShoppingBag className="w-5 h-5 text-[#D4D4D8] mb-1.5" aria-hidden="true" />
+            <p className="text-[12px] text-[#71717A]">Tap any product to add</p>
           </div>
         ) : (
           ticket.map((it) => (
-            <div key={it.uid} className="py-2.5 flex items-start justify-between gap-2">
+            <div key={it.uid} className="py-2 flex items-center justify-between gap-2">
               <div className="min-w-0 flex-1">
-                <p className="text-[13px] font-semibold text-[#18181B] leading-snug truncate">
+                <p className="text-[12.5px] font-semibold text-[#18181B] leading-snug truncate">
                   {it.title}
                 </p>
                 {it.optionSummary && (
-                  <p className="text-[11px] text-[#71717A] leading-snug">{it.optionSummary}</p>
+                  <p className="text-[10.5px] text-[#71717A] leading-snug truncate">
+                    {it.optionSummary}
+                  </p>
                 )}
                 {it.notes && (
                   <p className="text-[10.5px] text-amber-700 italic truncate">“{it.notes}”</p>
                 )}
-                <p className="text-[12px] font-bold text-[#18181B] tabular-nums mt-0.5">
+                <p className="text-[11.5px] font-bold text-[#18181B] tabular-nums mt-0.5">
                   {currency} {(it.price * it.qty).toFixed(2)}
                 </p>
               </div>
@@ -559,8 +568,9 @@ export const PosTab: React.FC<PosTabProps> = ({ currency, storeName }) => {
               <div className="flex items-center gap-0.5 shrink-0">
                 <button
                   type="button"
+                  aria-label={`Decrease quantity of ${it.title}`}
                   onClick={() => updateQty(it.uid, -1)}
-                  className="w-8 h-8 rounded-lg hover:bg-[#F4F4F5] flex items-center justify-center text-[#52525B] cursor-pointer"
+                  className="w-7 h-7 rounded-md hover:bg-[#F4F4F5] flex items-center justify-center text-[#52525B] cursor-pointer"
                 >
                   {it.qty === 1 ? (
                     <Trash2 className="w-3.5 h-3.5 text-rose-600" />
@@ -568,13 +578,14 @@ export const PosTab: React.FC<PosTabProps> = ({ currency, storeName }) => {
                     <Minus className="w-3.5 h-3.5" />
                   )}
                 </button>
-                <span className="w-6 text-center text-[12.5px] font-bold tabular-nums">
+                <span className="w-5 text-center text-[12px] font-bold tabular-nums">
                   {it.qty}
                 </span>
                 <button
                   type="button"
+                  aria-label={`Increase quantity of ${it.title}`}
                   onClick={() => updateQty(it.uid, 1)}
-                  className="w-8 h-8 rounded-lg hover:bg-[#F4F4F5] flex items-center justify-center text-[#52525B] cursor-pointer"
+                  className="w-7 h-7 rounded-md hover:bg-[#F4F4F5] flex items-center justify-center text-[#52525B] cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
                 </button>
@@ -584,45 +595,75 @@ export const PosTab: React.FC<PosTabProps> = ({ currency, storeName }) => {
         )}
       </div>
 
-      {/* Register Controls */}
-      <div className="p-4 border-t border-[#E4E4E7] bg-[#FAFAFA] space-y-3 shrink-0 pb-[max(16px,env(safe-area-inset-bottom))]">
-        {/* In-Store / Pickup + Ref # */}
-        <div className="grid grid-cols-2 gap-1 p-1 bg-[#EAECE8] rounded-xl">
-          <button
-            type="button"
-            onClick={() => setServiceType('In-Store')}
-            className={`h-8 rounded-lg text-[12px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer ${
-              serviceType === 'In-Store'
-                ? 'bg-white text-[#18181B] shadow-xs'
-                : 'text-[#52525B]'
-            }`}
-          >
-            <Store className="w-3.5 h-3.5" />
-            In-Store
-          </button>
-          <button
-            type="button"
-            onClick={() => setServiceType('Pickup')}
-            className={`h-8 rounded-lg text-[12px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer ${
-              serviceType === 'Pickup'
-                ? 'bg-white text-[#18181B] shadow-xs'
-                : 'text-[#52525B]'
-            }`}
-          >
-            <ShoppingBag className="w-3.5 h-3.5" />
-            Self-Pickup
-          </button>
+      {/* Compact Register Controls */}
+      <div className="p-3 border-t border-[#E4E4E7] bg-[#FAFAFA] space-y-2 shrink-0 pb-[max(12px,env(safe-area-inset-bottom))]">
+        {/* Service & Payment Segmented Toggles */}
+        <div className="grid grid-cols-2 gap-1.5">
+          <div className="grid grid-cols-2 gap-0.5 p-0.5 bg-[#EAECE8] rounded-lg">
+            <button
+              type="button"
+              onClick={() => setServiceType('In-Store')}
+              className={`h-7 px-1 rounded-md text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap ${
+                serviceType === 'In-Store'
+                  ? 'bg-white text-[#18181B] shadow-2xs'
+                  : 'text-[#52525B]'
+              }`}
+            >
+              <Store className="w-3 h-3 shrink-0" />
+              <span>Store</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setServiceType('Pickup')}
+              className={`h-7 px-1 rounded-md text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap ${
+                serviceType === 'Pickup'
+                  ? 'bg-white text-[#18181B] shadow-2xs'
+                  : 'text-[#52525B]'
+              }`}
+            >
+              <ShoppingBag className="w-3 h-3 shrink-0" />
+              <span>Pickup</span>
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 gap-0.5 p-0.5 bg-[#EAECE8] rounded-lg">
+            <button
+              type="button"
+              onClick={() => setPaymentMethod('counter')}
+              className={`h-7 px-1 rounded-md text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap ${
+                paymentMethod === 'counter'
+                  ? 'bg-white text-[#18181B] shadow-2xs'
+                  : 'text-[#52525B]'
+              }`}
+            >
+              <Banknote className="w-3 h-3 shrink-0" />
+              <span>Cash</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setPaymentMethod('duitnow_qr')}
+              className={`h-7 px-1 rounded-md text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap ${
+                paymentMethod === 'duitnow_qr'
+                  ? 'bg-white text-[#18181B] shadow-2xs'
+                  : 'text-[#52525B]'
+              }`}
+            >
+              <QrCode className="w-3 h-3 shrink-0" />
+              <span>QR</span>
+            </button>
+          </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-2">
+        {/* Order Ref & Customer Name */}
+        <div className="grid grid-cols-2 gap-1.5">
           {serviceType === 'In-Store' && (
             <input
               type="text"
               maxLength={15}
               value={tableNo}
               onChange={(e) => setTableNo(e.target.value)}
-              placeholder="Order ref (optional)"
-              className="h-9 px-2.5 rounded-xl border border-[#D4D4D8] bg-white text-[12px]"
+              placeholder="Ref #"
+              className="h-8 px-2.5 rounded-lg border border-[#E4E4E7] bg-white text-[11.5px] focus:outline-none focus:border-[#18181B]"
             />
           )}
           <input
@@ -631,7 +672,7 @@ export const PosTab: React.FC<PosTabProps> = ({ currency, storeName }) => {
             value={customerName}
             onChange={(e) => setCustomerName(e.target.value)}
             placeholder="Customer name"
-            className={`h-9 px-2.5 rounded-xl border border-[#D4D4D8] bg-white text-[12px] ${
+            className={`h-8 px-2.5 rounded-lg border border-[#E4E4E7] bg-white text-[11.5px] focus:outline-none focus:border-[#18181B] ${
               serviceType === 'Pickup' ? 'col-span-2' : ''
             }`}
           />
@@ -640,13 +681,12 @@ export const PosTab: React.FC<PosTabProps> = ({ currency, storeName }) => {
         {/* Quick Booth Discount (RM or %) */}
         {ticket.length > 0 && (
           <div className="flex items-center gap-1.5">
-            <Tag className="w-3.5 h-3.5 text-[#52525B] shrink-0" />
-            <span className="text-[11.5px] font-medium text-[#52525B] shrink-0">Discount:</span>
-            <div className="flex items-center rounded-lg border border-[#D4D4D8] bg-white overflow-hidden">
+            <Tag className="w-3 h-3 text-[#71717A] shrink-0" />
+            <div className="flex items-center rounded-md border border-[#E4E4E7] bg-white overflow-hidden shrink-0">
               <button
                 type="button"
                 onClick={() => setDiscountMode('rm')}
-                className={`h-7 px-2 text-[11px] font-semibold cursor-pointer ${
+                className={`h-7 px-1.5 text-[10.5px] font-semibold cursor-pointer ${
                   discountMode === 'rm' ? 'bg-[#18181B] text-white' : 'text-[#52525B]'
                 }`}
               >
@@ -655,7 +695,7 @@ export const PosTab: React.FC<PosTabProps> = ({ currency, storeName }) => {
               <button
                 type="button"
                 onClick={() => setDiscountMode('pct')}
-                className={`h-7 px-2 text-[11px] font-semibold cursor-pointer ${
+                className={`h-7 px-1.5 text-[10.5px] font-semibold cursor-pointer ${
                   discountMode === 'pct' ? 'bg-[#18181B] text-white' : 'text-[#52525B]'
                 }`}
               >
@@ -668,9 +708,9 @@ export const PosTab: React.FC<PosTabProps> = ({ currency, storeName }) => {
               min="0"
               value={discountStr}
               onChange={(e) => setDiscountStr(e.target.value)}
-              placeholder="0"
+              placeholder="Discount"
               aria-label="Quick discount"
-              className="flex-1 h-7 px-2 rounded-lg border border-[#D4D4D8] bg-white text-[12px] font-semibold tabular-nums text-right"
+              className="flex-1 min-w-0 h-7 px-2 rounded-md border border-[#E4E4E7] bg-white text-[11.5px] font-semibold tabular-nums text-right focus:outline-none focus:border-[#18181B]"
             />
             {discountAmount > 0 && (
               <span className="text-[11px] font-semibold text-emerald-700 tabular-nums shrink-0">
@@ -680,40 +720,12 @@ export const PosTab: React.FC<PosTabProps> = ({ currency, storeName }) => {
           </div>
         )}
 
-        {/* Payment Method: Cash vs DuitNow QR */}
-        <div className="grid grid-cols-2 gap-1 p-1 bg-[#EAECE8] rounded-xl">
-          <button
-            type="button"
-            onClick={() => setPaymentMethod('counter')}
-            className={`h-8 rounded-lg text-[12px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer ${
-              paymentMethod === 'counter'
-                ? 'bg-white text-[#18181B] shadow-xs'
-                : 'text-[#52525B]'
-            }`}
-          >
-            <Banknote className="w-3.5 h-3.5" />
-            Cash
-          </button>
-          <button
-            type="button"
-            onClick={() => setPaymentMethod('duitnow_qr')}
-            className={`h-8 rounded-lg text-[12px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer ${
-              paymentMethod === 'duitnow_qr'
-                ? 'bg-white text-[#18181B] shadow-xs'
-                : 'text-[#52525B]'
-            }`}
-          >
-            <QrCode className="w-3.5 h-3.5" />
-            DuitNow QR
-          </button>
-        </div>
-
         {/* Cash Received & Change Calculator */}
         {paymentMethod === 'counter' && ticket.length > 0 && (
           <div className="space-y-1.5">
             <div className="flex items-center gap-1.5">
-              <span className="text-[11.5px] font-medium text-[#52525B] shrink-0">
-                Cash ({currency}):
+              <span className="text-[11px] font-medium text-[#71717A] shrink-0">
+                Cash ({currency})
               </span>
               <input
                 type="number"
@@ -722,14 +734,14 @@ export const PosTab: React.FC<PosTabProps> = ({ currency, storeName }) => {
                 value={cashReceivedStr}
                 onChange={(e) => setCashReceivedStr(e.target.value)}
                 placeholder={totalAmount.toFixed(2)}
-                className="flex-1 h-8 px-2.5 rounded-lg border border-[#D4D4D8] bg-white text-[12.5px] font-bold tabular-nums text-right"
+                className="flex-1 min-w-0 h-7 px-2 rounded-md border border-[#E4E4E7] bg-white text-[12px] font-bold tabular-nums text-right focus:outline-none focus:border-[#18181B]"
               />
             </div>
             <div className="flex items-center gap-1">
               <button
                 type="button"
                 onClick={() => setCashReceivedStr(totalAmount.toFixed(2))}
-                className="flex-1 h-7 rounded-lg bg-white border border-[#D4D4D8] hover:bg-[#ECFDF5] text-[11px] font-semibold text-[#18181B] cursor-pointer"
+                className="flex-1 h-6.5 rounded-md bg-white border border-[#E4E4E7] hover:border-[#18181B] text-[10.5px] font-semibold text-[#18181B] cursor-pointer"
               >
                 Exact
               </button>
@@ -738,15 +750,15 @@ export const PosTab: React.FC<PosTabProps> = ({ currency, storeName }) => {
                   key={amt}
                   type="button"
                   onClick={() => setCashReceivedStr(String(amt))}
-                  className="flex-1 h-7 rounded-lg bg-white border border-[#D4D4D8] hover:bg-[#ECFDF5] text-[11px] font-semibold text-[#18181B] tabular-nums cursor-pointer"
+                  className="flex-1 h-6.5 rounded-md bg-white border border-[#E4E4E7] hover:border-[#18181B] text-[10.5px] font-semibold text-[#18181B] tabular-nums cursor-pointer"
                 >
                   {amt}
                 </button>
               ))}
             </div>
             {changeDue !== null && (
-              <div className="flex items-center justify-between text-[12.5px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1.5 tabular-nums">
-                <span>Change Due</span>
+              <div className="flex items-center justify-between text-[11.5px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-md px-2 py-1 tabular-nums">
+                <span>Change</span>
                 <span>
                   {currency} {changeDue.toFixed(2)}
                 </span>
@@ -756,27 +768,27 @@ export const PosTab: React.FC<PosTabProps> = ({ currency, storeName }) => {
         )}
 
         {/* Mark Paid toggle */}
-        <label className="flex items-center justify-between text-[12px] text-[#52525B] cursor-pointer select-none">
-          <span>Mark as Paid immediately</span>
+        <label className="flex items-center justify-between text-[11.5px] text-[#52525B] cursor-pointer select-none pt-0.5">
+          <span>Mark as paid</span>
           <input
             type="checkbox"
             checked={markPaid}
             onChange={(e) => setMarkPaid(e.target.checked)}
-            className="w-4 h-4 accent-[#18181B] rounded cursor-pointer"
+            className="w-3.5 h-3.5 accent-[#18181B] rounded cursor-pointer"
           />
         </label>
 
-        {error && <p className="text-[11.5px] text-rose-600">{error}</p>}
+        {error && <p className="text-[11px] text-rose-600">{error}</p>}
 
         <button
           type="button"
           disabled={ticket.length === 0 || submitting}
           onClick={handleSubmitOrder}
-          className="w-full h-12 px-4 rounded-xl bg-[#18181B] hover:bg-[#09090B] active:scale-[0.99] text-white text-[14px] font-bold flex items-center justify-between transition-all cursor-pointer disabled:opacity-45"
+          className="w-full h-11 px-3.5 rounded-xl bg-[#18181B] hover:bg-[#09090B] active:scale-[0.99] text-white text-[13.5px] font-bold flex items-center justify-between transition-all cursor-pointer disabled:opacity-40"
         >
-          <span className="flex items-center gap-2">
-            {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
-            <span>{submitting ? 'Sending...' : 'Charge & Send'}</span>
+          <span className="flex items-center gap-1.5">
+            {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+            <span>{submitting ? 'Sending...' : 'Charge'}</span>
           </span>
           <span className="tabular-nums">
             {currency} {totalAmount.toFixed(2)}
@@ -787,253 +799,268 @@ export const PosTab: React.FC<PosTabProps> = ({ currency, storeName }) => {
   );
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-12 gap-3 lg:gap-4 items-start">
-      {/* LEFT + CENTER: Rail Category Nav + Touch Menu Grid (7 cols on tablet, 8 on desktop) */}
-      <div className="md:col-span-7 lg:col-span-8 bg-white rounded-2xl border border-[#E4E4E7] overflow-hidden flex h-[calc(100dvh-72px)] sm:h-[calc(100dvh-84px)] min-h-[480px]">
-        {/* Compact Left Category Rail (1-tap jump, vertically centered) */}
-        <aside
-          aria-label="POS categories"
-          className="w-[70px] sm:w-[82px] bg-[#F4F4F5] border-r border-[#E4E4E7] shrink-0 flex flex-col overflow-hidden select-none"
-        >
-          <div className="flex-1 overflow-y-auto no-scrollbar flex flex-col">
-            <div className="my-auto px-1.5 py-2 space-y-1">
-              {categories.map((cat) => {
-                const isSelected = !query && selectedCatId === cat.id;
-                return (
-                  <button
-                    key={cat.id}
-                    type="button"
-                    onClick={() => handleRailClick(cat.id)}
-                    className={`w-full px-1 py-2 rounded-xl flex flex-col items-center justify-center text-center transition-all cursor-pointer ${
-                      isSelected
-                        ? 'bg-white text-[#18181B] font-bold shadow-[0_1px_3px_rgba(24,28,25,0.08)] ring-1 ring-[#D4D4D8]'
-                        : 'text-[#52525B] font-medium hover:bg-[#EAECE8] hover:text-[#18181B]'
-                    }`}
-                  >
-                    <div className="mb-1 flex items-center justify-center w-6 h-6 [&>svg]:w-6 [&>svg]:h-6">
-                      <CategoryIcon id={cat.iconKey || cat.slug} active={isSelected} />
-                    </div>
-                    <span className="text-[9.5px] leading-[1.15] truncate max-w-full px-0.5">
-                      {cat.railLabel.slice(0, 10)}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </aside>
-
-        {/* Right Pane: Sticky Search Header + Scrollable Product Touch Tiles */}
-        <div className="flex-1 min-w-0 flex flex-col bg-[#FAFAFA]">
-          {offlineQueue.length > 0 && (
-            <div className="px-3 py-2 bg-amber-50 border-b border-amber-200 flex items-center justify-between gap-2 text-[11.5px] text-amber-900 shrink-0">
-              <span className="flex items-center gap-1.5 font-semibold">
-                <WifiOff className="w-3.5 h-3.5 text-amber-700 shrink-0" />
-                {offlineQueue.length} offline {offlineQueue.length === 1 ? 'sale' : 'sales'} waiting to sync
-              </span>
-              <button
-                type="button"
-                disabled={syncingQueue}
-                onClick={syncOfflineQueue}
-                className="h-7 px-2.5 rounded-lg bg-amber-700 hover:bg-amber-800 text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-60"
-              >
-                <RefreshCw className={`w-3 h-3 ${syncingQueue ? 'animate-spin' : ''}`} />
-                {syncingQueue ? 'Syncing...' : 'Sync Now'}
-              </button>
-            </div>
-          )}
-
-          <div className="p-2.5 bg-white border-b border-[#E4E4E7] space-y-2 shrink-0">
-            <div className="flex items-center gap-2">
-              <div className="relative flex-1">
-                <Search className="w-3.5 h-3.5 text-[#71717A] absolute left-2.5 top-1/2 -translate-y-1/2" />
+    <div className="w-full h-full flex overflow-hidden bg-[#FAFAFA]">
+      {/* LEFT: Edge-to-Edge Product Catalog (Max Canvas for Large Tiles) */}
+      <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
+        {/* Compact Single-Row Toolbar (Exact h-11 + border-b Flush-Aligned with Ticket Header) */}
+        <div className="h-11 px-3 sm:px-4 bg-white border-b border-[#E4E4E7] flex items-center justify-between gap-2 shrink-0">
+          {searchOpen ? (
+            /* Expanded Full-Width Search Mode (Mobile & Tablet < xl) */
+            <div className="flex-1 flex items-center gap-1.5 min-w-0 xl:hidden">
+              <div className="relative flex-1 min-w-0">
+                <Search className="w-3.5 h-3.5 text-[#71717A] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
+                  ref={searchInputRef}
                   type="text"
+                  autoFocus
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search item..."
-                  className="w-full h-9 pl-8 pr-7 rounded-xl bg-[#F4F4F5] text-[12.5px] text-[#18181B] placeholder:text-[#71717A] focus:outline-none focus:ring-2 focus:ring-[#18181B]/20"
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') {
+                      setSearch('');
+                      setSearchOpen(false);
+                    }
+                  }}
+                  placeholder="Search products..."
+                  className="w-full h-8 pl-8 pr-7 rounded-lg bg-[#F4F4F5] text-[12.5px] text-[#18181B] placeholder:text-[#71717A] focus:outline-none focus:ring-1 focus:ring-[#18181B]/30"
                 />
                 {search && (
                   <button
                     type="button"
-                    onClick={() => setSearch('')}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 text-[#71717A] cursor-pointer"
+                    aria-label="Clear search"
+                    onClick={() => {
+                      setSearch('');
+                      searchInputRef.current?.focus();
+                    }}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-[#71717A] hover:text-[#18181B] cursor-pointer"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
                 )}
               </div>
-
               <button
                 type="button"
-                onClick={() => setShowCustomForm((v) => !v)}
-                className={`h-9 px-2.5 rounded-xl border text-[11.5px] font-semibold flex items-center gap-1 shrink-0 cursor-pointer transition-colors ${
-                  showCustomForm
-                    ? 'bg-[#18181B] text-white border-[#18181B]'
-                    : 'bg-[#F4F4F5] hover:bg-[#ECFDF5] text-[#18181B] border-transparent'
-                }`}
+                onClick={() => {
+                  setSearch('');
+                  setSearchOpen(false);
+                }}
+                className="h-8 px-2.5 rounded-lg text-[12px] font-semibold text-[#52525B] hover:text-[#18181B] hover:bg-[#F4F4F5] shrink-0 cursor-pointer whitespace-nowrap"
               >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Custom</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setCompactGrid((v) => !v)}
-                title={compactGrid ? 'Switch to photo tiles' : 'Switch to compact tiles'}
-                aria-label="Toggle compact tile grid"
-                className="h-9 w-9 rounded-xl bg-[#F4F4F5] hover:bg-[#ECFDF5] text-[#52525B] hover:text-[#18181B] flex items-center justify-center shrink-0 cursor-pointer transition-colors"
-              >
-                {compactGrid ? <Grid2x2 className="w-4 h-4" /> : <Grid3x3 className="w-4 h-4" />}
+                Done
               </button>
             </div>
+          ) : null}
 
-            {showCustomForm && (
-              <form
-                onSubmit={handleAddCustomItem}
-                className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-[#F4F4F5]"
-              >
-                <input
-                  type="text"
-                  required
-                  autoFocus
-                  maxLength={80}
-                  value={customTitle}
-                  onChange={(e) => setCustomTitle(e.target.value)}
-                  placeholder="Custom item / booth bundle name"
-                  className="flex-1 min-w-[140px] h-8 px-2.5 rounded-lg border border-[#D4D4D8] text-[12px] focus:outline-none focus:border-[#18181B]"
-                />
-                <input
-                  type="number"
-                  required
-                  step="0.10"
-                  min="0"
-                  value={customPriceStr}
-                  onChange={(e) => setCustomPriceStr(e.target.value)}
-                  placeholder={`${currency} 0.00`}
-                  className="w-[84px] h-8 px-2 rounded-lg border border-[#D4D4D8] text-[12px] font-semibold tabular-nums text-right focus:outline-none focus:border-[#18181B]"
-                />
-                <button
-                  type="submit"
-                  className="h-8 px-3 rounded-lg bg-[#18181B] hover:bg-[#09090B] text-white text-[11.5px] font-semibold cursor-pointer"
-                >
-                  Add
-                </button>
-              </form>
-            )}
-          </div>
-
-          <div
-            ref={feedRef}
-            onScroll={handleFeedScroll}
-            className="relative flex-1 overflow-y-auto p-3 pb-24 md:pb-6 space-y-6 scroll-smooth no-scrollbar"
+          {/* Horizontal Category Tabs (Always Visible on xl+, and Whenever Search is Closed on Mobile/Tablet) */}
+          <nav
+            aria-label="POS categories"
+            className={`${
+              searchOpen ? 'hidden xl:flex' : 'flex'
+            } items-center gap-1 overflow-x-auto no-scrollbar min-w-0 flex-1 select-none`}
           >
-            {groupedSections.length === 0 ? (
-              <div className="py-16 text-center text-[12.5px] text-[#71717A]">
-                No items matched “{search}”.
-              </div>
-            ) : (
-              groupedSections.map(({ category, index, items: secItems }) => (
-                <div
-                  key={category.id}
+            {categories.map((cat) => {
+              const isSelected = !query && selectedCatId === cat.id;
+              return (
+                <button
+                  key={cat.id}
                   ref={(el) => {
-                    sectionRefs.current[category.id] = el;
+                    categoryBtnRefs.current[cat.id] = el;
                   }}
+                  type="button"
+                  onClick={() => handleRailClick(cat.id)}
+                  className={`h-7.5 px-2.5 rounded-lg text-[12px] whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                    isSelected
+                      ? 'bg-[#18181B] text-white font-semibold'
+                      : 'text-[#52525B] font-medium hover:bg-[#F4F4F5] hover:text-[#18181B]'
+                  }`}
                 >
-                  {/* Category Section Title Divider (visual landmark for quick relocation) */}
-                  <div className="flex items-center gap-2.5 mb-2.5 pt-0.5">
-                    <div className="flex items-baseline gap-1.5 shrink-0">
-                      <span className="font-mono text-[10.5px] font-bold text-[#18181B]/65 tabular-nums">
-                        {String(index + 1).padStart(2, '0')}
-                      </span>
-                      <h3 className="font-display text-[15px] sm:text-[16px] font-bold text-[#18181B] tracking-[-0.02em] leading-none">
-                        {category.label}
-                      </h3>
-                    </div>
-                    <span
-                      className="h-px flex-1 bg-gradient-to-r from-[#D4D4D8] via-[#E4E4E7] to-transparent"
-                      aria-hidden="true"
-                    />
-                    <span className="text-[10.5px] font-medium text-[#71717A] tabular-nums shrink-0">
-                      {secItems.length} {secItems.length === 1 ? 'item' : 'items'}
-                    </span>
-                  </div>
+                  {cat.railLabel}
+                </button>
+              );
+            })}
+          </nav>
 
-                  <div
-                    className={
-                      compactGrid
-                        ? 'grid grid-cols-1 xl:grid-cols-2 gap-2'
-                        : 'grid grid-cols-2 lg:grid-cols-3 gap-2.5'
-                    }
-                  >
-                    {secItems.map((it) => {
-                      const qtyInTicket = countByItemId[it.id] ?? 0;
+          {/* Right Controls: Compact Icon Search on Mobile/Tablet, Inline Input on Wide Desktop (xl+) */}
+          <div
+            className={`${
+              searchOpen ? 'hidden xl:flex' : 'flex'
+            } items-center gap-1.5 shrink-0 pl-2 border-l border-[#E4E4E7]`}
+          >
+            {/* Mobile & Tablet (< xl): Compact Search Trigger Icon so Categories Stay Full-Width */}
+            <button
+              type="button"
+              aria-label="Search products"
+              title="Search products"
+              onClick={() => setSearchOpen(true)}
+              className={`xl:hidden h-7.5 w-7.5 rounded-lg flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
+                search
+                  ? 'bg-[#18181B] text-white'
+                  : 'bg-[#F4F4F5] hover:bg-[#E4E4E7] text-[#52525B] hover:text-[#18181B]'
+              }`}
+            >
+              <Search className="w-3.5 h-3.5" />
+            </button>
 
-                      if (compactGrid) {
-                        return (
-                          <button
-                            key={it.id}
-                            type="button"
-                            onClick={() => handleTapProduct(it)}
-                            className="relative bg-white rounded-xl border border-[#E4E4E7] hover:border-[#18181B] active:scale-[0.98] transition-all p-2 flex items-center gap-2.5 text-left cursor-pointer group"
-                          >
-                            {qtyInTicket > 0 && (
-                              <span className="absolute -top-1.5 -right-1.5 z-10 min-w-[20px] h-[20px] px-1 rounded-full bg-[#18181B] text-white text-[10.5px] font-extrabold flex items-center justify-center tabular-nums shadow-xs">
-                                {qtyInTicket}
-                              </span>
-                            )}
+            {/* Wide Desktop (xl+): Inline Search Input */}
+            <div className="relative hidden xl:block w-36">
+              <Search className="w-3.5 h-3.5 text-[#71717A] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search..."
+                className="w-full h-7.5 pl-7.5 pr-6 rounded-lg bg-[#F4F4F5] text-[12px] text-[#18181B] placeholder:text-[#71717A] focus:outline-none focus:ring-1 focus:ring-[#18181B]/30"
+              />
+              {search && (
+                <button
+                  type="button"
+                  aria-label="Clear search"
+                  onClick={() => setSearch('')}
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 text-[#71717A] hover:text-[#18181B] cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
 
-                            {/* Small Thumbnail */}
-                            <div className="w-10 h-10 rounded-lg bg-[#F4F4F5] overflow-hidden shrink-0 flex items-center justify-center">
-                              {it.imageUrl ? (
-                                <img
-                                  src={it.imageUrl}
-                                  alt={it.title}
-                                  loading="lazy"
-                                  className="w-full h-full object-cover"
-                                />
-                              ) : (
-                                <div className="w-[80px] scale-[0.46] origin-center pointer-events-none">
-                                  <ProductIllustration
-                                    type={it.illustrationKey as IllustrationType}
-                                  />
-                                </div>
-                              )}
-                            </div>
+            <button
+              type="button"
+              onClick={() => setShowCustomForm((v) => !v)}
+              aria-label="Add custom item"
+              title="Add custom item"
+              className={`h-7.5 px-2 lg:px-2.5 rounded-lg text-[11.5px] font-semibold flex items-center gap-1 shrink-0 cursor-pointer transition-colors whitespace-nowrap ${
+                showCustomForm
+                  ? 'bg-[#18181B] text-white'
+                  : 'bg-[#F4F4F5] hover:bg-[#E4E4E7] text-[#18181B]'
+              }`}
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span className="hidden lg:inline">Custom</span>
+            </button>
 
-                            {/* Title */}
-                            <div className="min-w-0 flex-1">
-                              <h4 className="font-display text-[12.5px] font-bold text-[#18181B] leading-snug line-clamp-2 group-hover:text-[#18181B]">
-                                {it.title}
-                              </h4>
-                              {(it.modifierGroupIds?.length ?? 0) > 0 && (
-                                <span className="text-[9.5px] text-[#71717A]">Options</span>
-                              )}
-                            </div>
+            <button
+              type="button"
+              onClick={() => setCompactGrid((v) => !v)}
+              title={compactGrid ? 'Large photo tiles' : 'Compact list'}
+              aria-label="Toggle product grid density"
+              className="h-7.5 w-7.5 rounded-lg bg-[#F4F4F5] hover:bg-[#E4E4E7] text-[#52525B] hover:text-[#18181B] flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+            >
+              {compactGrid ? <Grid2x2 className="w-3.5 h-3.5" /> : <Grid3x3 className="w-3.5 h-3.5" />}
+            </button>
+          </div>
+        </div>
 
-                            {/* Right-Aligned Price */}
-                            <span className="text-[12.5px] font-bold text-[#18181B] tabular-nums shrink-0 text-right">
-                              {currency} {(it.priceSen / 100).toFixed(2)}
-                            </span>
-                          </button>
-                        );
-                      }
+        {offlineQueue.length > 0 && (
+          <div className="px-3 sm:px-4 py-1.5 bg-amber-50 border-b border-amber-200 flex items-center justify-between gap-2 text-[11.5px] text-amber-900 shrink-0">
+            <span className="flex items-center gap-1.5 font-semibold truncate">
+              <WifiOff className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+              {offlineQueue.length} offline {offlineQueue.length === 1 ? 'sale' : 'sales'} pending sync
+            </span>
+            <button
+              type="button"
+              disabled={syncingQueue}
+              onClick={syncOfflineQueue}
+              className="h-6.5 px-2.5 rounded-md bg-amber-700 hover:bg-amber-800 text-white text-[11px] font-semibold inline-flex items-center gap-1 shrink-0 cursor-pointer disabled:opacity-60"
+            >
+              <RefreshCw className={`w-3 h-3 ${syncingQueue ? 'animate-spin' : ''}`} />
+              {syncingQueue ? 'Syncing...' : 'Sync'}
+            </button>
+          </div>
+        )}
 
+        {showCustomForm && (
+          <form
+            onSubmit={handleAddCustomItem}
+            className="flex flex-wrap items-center gap-1.5 px-3 sm:px-4 py-2 border-b border-[#E4E4E7] bg-[#FAFAFA] shrink-0"
+          >
+            <input
+              type="text"
+              required
+              autoFocus
+              maxLength={80}
+              value={customTitle}
+              onChange={(e) => setCustomTitle(e.target.value)}
+              placeholder="Custom item name"
+              className="flex-1 min-w-[140px] h-7.5 px-2.5 rounded-lg border border-[#D4D4D8] bg-white text-[12px] focus:outline-none focus:border-[#18181B]"
+            />
+            <input
+              type="number"
+              required
+              step="0.10"
+              min="0"
+              value={customPriceStr}
+              onChange={(e) => setCustomPriceStr(e.target.value)}
+              placeholder={`${currency} 0.00`}
+              className="w-[84px] h-7.5 px-2 rounded-lg border border-[#D4D4D8] bg-white text-[12px] font-semibold tabular-nums text-right focus:outline-none focus:border-[#18181B]"
+            />
+            <button
+              type="submit"
+              className="h-7.5 px-3 rounded-lg bg-[#18181B] hover:bg-[#09090B] text-white text-[11.5px] font-semibold cursor-pointer"
+            >
+              Add
+            </button>
+          </form>
+        )}
+
+        {/* Scrollable Product Grid */}
+        <div
+          ref={feedRef}
+          onScroll={handleFeedScroll}
+          className="relative flex-1 overflow-y-auto px-3 sm:px-4 pt-3 pb-24 md:pb-6 space-y-5 scroll-smooth no-scrollbar"
+        >
+          {groupedSections.length === 0 ? (
+            <div className="py-16 text-center text-[12.5px] text-[#71717A]">
+              No items matched “{search}”.
+            </div>
+          ) : (
+            groupedSections.map(({ category, items: secItems }) => (
+              <div
+                key={category.id}
+                ref={(el) => {
+                  sectionRefs.current[category.id] = el;
+                }}
+              >
+                {/* Minimalist Section Heading */}
+                <div className="flex items-baseline gap-1.5 mb-2">
+                  <h3 className="font-display text-[13.5px] font-bold text-[#18181B] tracking-[-0.01em]">
+                    {category.label}
+                  </h3>
+                  <span className="text-[11px] font-medium text-[#A1A1AA] tabular-nums">
+                    · {secItems.length}
+                  </span>
+                </div>
+
+                <div
+                  className={
+                    compactGrid
+                      ? 'grid grid-cols-1 sm:grid-cols-2 md:grid-cols-1 lg:grid-cols-2 gap-2'
+                      : 'grid grid-cols-2 sm:grid-cols-3 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5 sm:gap-3'
+                  }
+                >
+                  {secItems.map((it) => {
+                    const qtyInTicket = countByItemId[it.id] ?? 0;
+                    const hasOptions =
+                      (it.variants?.length ?? 0) > 0 || (it.modifierGroupIds?.length ?? 0) > 0;
+
+                    if (compactGrid) {
                       return (
                         <button
                           key={it.id}
                           type="button"
                           onClick={() => handleTapProduct(it)}
-                          className="relative bg-white rounded-2xl border border-[#E4E4E7] hover:border-[#18181B] active:scale-[0.97] transition-all p-2.5 text-left flex flex-col cursor-pointer group"
+                          className={`relative bg-white rounded-xl border active:scale-[0.98] transition-all p-2 flex items-center gap-2.5 text-left cursor-pointer group ${
+                            qtyInTicket > 0
+                              ? 'border-[#18181B] ring-1 ring-[#18181B]'
+                              : 'border-[#E4E4E7] hover:border-[#A1A1AA]'
+                          }`}
                         >
                           {qtyInTicket > 0 && (
-                            <span className="absolute top-1.5 right-1.5 z-10 min-w-[20px] h-[20px] px-1 rounded-full bg-[#18181B] text-white text-[10.5px] font-extrabold flex items-center justify-center tabular-nums shadow-xs">
+                            <span className="absolute -top-1.5 -right-1.5 z-10 min-w-[20px] h-[20px] px-1 rounded-full bg-[#18181B] text-white text-[10.5px] font-extrabold flex items-center justify-center tabular-nums shadow-xs">
                               {qtyInTicket}
                             </span>
                           )}
 
-                          <div className="w-full aspect-square rounded-xl bg-[#F4F4F5] overflow-hidden mb-2 flex items-center justify-center">
+                          <div className="w-11 h-11 rounded-lg bg-[#F4F4F5] overflow-hidden shrink-0 flex items-center justify-center">
                             {it.imageUrl ? (
                               <img
                                 src={it.imageUrl}
@@ -1042,7 +1069,7 @@ export const PosTab: React.FC<PosTabProps> = ({ currency, storeName }) => {
                                 className="w-full h-full object-cover"
                               />
                             ) : (
-                              <div className="w-full h-full flex items-center justify-center p-1 pointer-events-none">
+                              <div className="w-full h-full [&>div]:!h-full [&>div]:!w-full [&>div]:!rounded-none [&>div]:!bg-[#F4F4F5] [&_svg]:!w-8 [&_svg]:!h-8 pointer-events-none">
                                 <ProductIllustration
                                   type={it.illustrationKey as IllustrationType}
                                 />
@@ -1050,61 +1077,112 @@ export const PosTab: React.FC<PosTabProps> = ({ currency, storeName }) => {
                             )}
                           </div>
 
-                          <h4 className="font-display text-[12.5px] font-bold text-[#18181B] leading-snug line-clamp-2 group-hover:text-[#18181B]">
-                            {it.title}
-                          </h4>
-                          <div className="mt-auto pt-1 flex items-center justify-between gap-1">
-                            {(it.modifierGroupIds?.length ?? 0) > 0 ? (
-                              <span className="text-[9px] font-semibold text-[#71717A] bg-[#F4F4F5] px-1.5 py-0.5 rounded">
-                                Options
-                              </span>
-                            ) : (
-                              <span />
+                          <div className="min-w-0 flex-1">
+                            <h4 className="font-display text-[12.5px] font-semibold text-[#18181B] leading-snug truncate">
+                              {it.title}
+                            </h4>
+                            {hasOptions && (
+                              <span className="text-[10.5px] text-[#71717A]">Options</span>
                             )}
-                            <span className="text-[12px] font-bold text-[#18181B] tabular-nums">
-                              {currency} {(it.priceSen / 100).toFixed(2)}
-                            </span>
                           </div>
+
+                          <span className="text-[12.5px] font-bold text-[#18181B] tabular-nums shrink-0 text-right">
+                            {currency} {(it.priceSen / 100).toFixed(2)}
+                          </span>
                         </button>
                       );
-                    })}
-                  </div>
+                    }
+
+                    return (
+                      <button
+                        key={it.id}
+                        type="button"
+                        onClick={() => handleTapProduct(it)}
+                        className={`relative bg-white rounded-xl border overflow-hidden active:scale-[0.98] transition-all text-left flex flex-col cursor-pointer group ${
+                          qtyInTicket > 0
+                            ? 'border-[#18181B] ring-1 ring-[#18181B]'
+                            : 'border-[#E4E4E7] hover:border-[#A1A1AA]'
+                        }`}
+                      >
+                        {qtyInTicket > 0 && (
+                          <span className="absolute top-2 right-2 z-10 min-w-[22px] h-[22px] px-1.5 rounded-full bg-[#18181B] text-white text-[11px] font-bold flex items-center justify-center tabular-nums shadow-xs">
+                            {qtyInTicket}
+                          </span>
+                        )}
+
+                        {/* Full-Bleed Edge-to-Edge Product Media */}
+                        <div className="w-full aspect-square bg-[#F4F4F5] overflow-hidden flex items-center justify-center">
+                          {it.imageUrl ? (
+                            <img
+                              src={it.imageUrl}
+                              alt={it.title}
+                              loading="lazy"
+                              className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-200"
+                            />
+                          ) : (
+                            <div className="w-full h-full [&>div]:!h-full [&>div]:!w-full [&>div]:!rounded-none [&>div]:!bg-[#F4F4F5] [&_svg]:!w-[64%] [&_svg]:!h-[64%] flex items-center justify-center pointer-events-none">
+                              <ProductIllustration
+                                type={it.illustrationKey as IllustrationType}
+                              />
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Minimalist Caption */}
+                        <div className="px-2.5 py-2 flex flex-col gap-0.5">
+                          <h4 className="font-display text-[13px] font-semibold text-[#18181B] leading-snug truncate">
+                            {it.title}
+                          </h4>
+                          <div className="flex items-baseline justify-between gap-1.5">
+                            <span className="text-[13px] font-bold text-[#18181B] tabular-nums">
+                              {currency} {(it.priceSen / 100).toFixed(2)}
+                            </span>
+                            {hasOptions && (
+                              <span className="text-[10.5px] font-medium text-[#71717A] shrink-0">
+                                Options
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
-              ))
-            )}
-          </div>
+              </div>
+            ))
+          )}
         </div>
       </div>
 
-      {/* RIGHT: Tablet & Desktop Sticky Register (visible from md: 768px+) */}
-      <div className="hidden md:block md:col-span-5 lg:col-span-4 md:sticky md:top-[64px]">
+      {/* RIGHT: Docked Register Column (md: 768px+) */}
+      <aside className="hidden md:flex md:flex-col w-[320px] lg:w-[360px] xl:w-[380px] shrink-0 border-l border-[#E4E4E7] bg-white h-full">
         {renderTicketCard(false)}
-      </div>
+      </aside>
 
-      {/* PHONE ONLY (< md): Floating Bottom Ticket Bar */}
+      {/* PHONE ONLY (< md): Compact Floating Bottom Ticket Bar */}
       {totalCount > 0 && !mobileTicketOpen && (
         <div className="md:hidden fixed bottom-[max(14px,env(safe-area-inset-bottom))] inset-x-3 z-30">
           <button
             type="button"
             onClick={() => setMobileTicketOpen(true)}
-            className="w-full h-14 px-4 rounded-2xl bg-[#18181B] hover:bg-[#09090B] active:scale-[0.99] text-white shadow-[0_12px_30px_rgba(20,83,60,0.38)] flex items-center justify-between gap-3 transition-all cursor-pointer"
+            className="w-full h-13 px-3.5 rounded-2xl bg-[#18181B] hover:bg-[#09090B] active:scale-[0.99] text-white shadow-[0_12px_28px_rgba(24,24,27,0.28)] flex items-center justify-between gap-3 transition-all cursor-pointer"
           >
             <div className="flex items-center gap-2.5 min-w-0">
-              <span className="min-w-[26px] h-[26px] px-1.5 rounded-full bg-white text-[#18181B] text-[12px] font-extrabold flex items-center justify-center tabular-nums shrink-0">
+              <span className="min-w-[24px] h-[24px] px-1.5 rounded-full bg-white text-[#18181B] text-[11.5px] font-extrabold flex items-center justify-center tabular-nums shrink-0">
                 {totalCount}
               </span>
               <div className="text-left min-w-0">
                 <span className="block text-[12.5px] font-bold leading-tight truncate">
                   {ticketPreviewText}
                 </span>
-                <span className="block text-[10.5px] text-white/80 leading-tight mt-0.5">
-                  Tap to review & charge
+                <span className="block text-[10.5px] text-white/75 leading-tight mt-0.5">
+                  Review & charge
                 </span>
               </div>
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
-              <span className="font-display text-[15px] font-extrabold tabular-nums">
+              <span className="font-display text-[14.5px] font-extrabold tabular-nums">
                 {currency} {totalAmount.toFixed(2)}
               </span>
               <ArrowRight className="w-4 h-4" />

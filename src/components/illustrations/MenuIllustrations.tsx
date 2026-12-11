@@ -896,7 +896,7 @@ export const ProductIllustration: React.FC<ProductIllustrationProps> = ({ type }
   switch (type) {
     case 'linen-shirt':
       return (
-        <div className="relative w-full h-[136px] rounded-2xl bg-[var(--theme-card)] group-hover:bg-[var(--theme-card-hover)] transition-colors flex items-center justify-center select-none overflow-hidden">
+        <div className="relative w-full h-[136px] rounded-2xl bg-[var(--theme-card)] group-hover:bg-[var(--theme-card-hover)] border border-[var(--theme-border)] group-hover:border-[var(--theme-border-strong)] group-hover:shadow-[0_6px_18px_rgba(24,28,25,0.06)] transition-all duration-300 flex items-center justify-center select-none overflow-hidden [&_svg]:transition-transform [&_svg]:duration-300 [&_svg]:ease-out group-hover:[&_svg]:scale-110 motion-reduce:[&_svg]:transform-none">
           <svg viewBox="0 0 120 120" className="w-[96px] h-[96px]" fill="none" aria-hidden="true">
             <path d="M40 24L22 36L30 54L40 48V96H80V48L90 54L98 36L80 24L69 30C66 34 54 34 51 30L40 24Z" fill="#E6DEC8" stroke="#A69B84" strokeWidth="1.8" strokeLinejoin="round" />
             <path d="M60 33V96" stroke="#C0B59D" strokeWidth="1.4" />
@@ -910,7 +910,7 @@ export const ProductIllustration: React.FC<ProductIllustrationProps> = ({ type }
 
     case 'canvas-tote':
       return (
-        <div className="relative w-full h-[136px] rounded-2xl bg-[var(--theme-card)] group-hover:bg-[var(--theme-card-hover)] transition-colors flex items-center justify-center select-none overflow-hidden">
+        <div className="relative w-full h-[136px] rounded-2xl bg-[var(--theme-card)] group-hover:bg-[var(--theme-card-hover)] border border-[var(--theme-border)] group-hover:border-[var(--theme-border-strong)] group-hover:shadow-[0_6px_18px_rgba(24,28,25,0.06)] transition-all duration-300 flex items-center justify-center select-none overflow-hidden [&_svg]:transition-transform [&_svg]:duration-300 [&_svg]:ease-out group-hover:[&_svg]:scale-110 motion-reduce:[&_svg]:transform-none">
           <svg viewBox="0 0 120 120" className="w-[96px] h-[96px]" fill="none" aria-hidden="true">
             <path d="M44 44V32C44 23.2 51.2 16 60 16C68.8 16 76 23.2 76 32V44" stroke="#7A827C" strokeWidth="4" strokeLinecap="round" />
             <path d="M28 42H92L88 100C87.7 103.5 84.8 106 81.3 106H38.7C35.2 106 32.3 103.5 32 100L28 42Z" fill="#EFEAE0" stroke="#B7AEA0" strokeWidth="1.8" strokeLinejoin="round" />
@@ -922,7 +922,7 @@ export const ProductIllustration: React.FC<ProductIllustrationProps> = ({ type }
 
     case 'skincare-serum':
       return (
-        <div className="relative w-full h-[136px] rounded-2xl bg-[var(--theme-card)] group-hover:bg-[var(--theme-card-hover)] transition-colors flex items-center justify-center select-none overflow-hidden">
+        <div className="relative w-full h-[136px] rounded-2xl bg-[var(--theme-card)] group-hover:bg-[var(--theme-card-hover)] border border-[var(--theme-border)] group-hover:border-[var(--theme-border-strong)] group-hover:shadow-[0_6px_18px_rgba(24,28,25,0.06)] transition-all duration-300 flex items-center justify-center select-none overflow-hidden [&_svg]:transition-transform [&_svg]:duration-300 [&_svg]:ease-out group-hover:[&_svg]:scale-110 motion-reduce:[&_svg]:transform-none">
           <svg viewBox="0 0 120 120" className="w-[96px] h-[96px]" fill="none" aria-hidden="true">
             <rect x="53" y="16" width="14" height="14" rx="5" fill="#3C3E3B" />
             <rect x="48" y="28" width="24" height="9" rx="2" fill="#E5E7E4" stroke="#B8BEB9" strokeWidth="1.4" />
@@ -936,7 +936,7 @@ export const ProductIllustration: React.FC<ProductIllustrationProps> = ({ type }
 
     case 'botanical-cream':
       return (
-        <div className="relative w-full h-[136px] rounded-2xl bg-[var(--theme-card)] group-hover:bg-[var(--theme-card-hover)] transition-colors flex items-center justify-center select-none overflow-hidden">
+        <div className="relative w-full h-[136px] rounded-2xl bg-[var(--theme-card)] group-hover:bg-[var(--theme-card-hover)] border border-[var(--theme-border)] group-hover:border-[var(--theme-border-strong)] group-hover:shadow-[0_6px_18px_rgba(24,28,25,0.06)] transition-all duration-300 flex items-center justify-center select-none overflow-hidden [&_svg]:transition-transform [&_svg]:duration-300 [&_svg]:ease-out group-hover:[&_svg]:scale-110 motion-reduce:[&_svg]:transform-none">
           <svg viewBox="0 0 120 120" className="w-[96px] h-[96px]" fill="none" aria-hidden="true">
             <rect x="28" y="38" width="64" height="14" rx="4" fill="#3D5A4C" />
             <rect x="24" y="52" width="72" height="48" rx="10" fill="#F6F3EC" stroke="#C4BFB2" strokeWidth="1.8" />
@@ -949,7 +949,7 @@ export const ProductIllustration: React.FC<ProductIllustrationProps> = ({ type }
 
     case 'scented-candle':
       return (
-        <div className="relative w-full h-[136px] rounded-2xl bg-[var(--theme-card)] group-hover:bg-[var(--theme-card-hover)] transition-colors flex items-center justify-center select-none overflow-hidden">
+        <div className="relative w-full h-[136px] rounded-2xl bg-[var(--theme-card)] group-hover:bg-[var(--theme-card-hover)] border border-[var(--theme-border)] group-hover:border-[var(--theme-border-strong)] group-hover:shadow-[0_6px_18px_rgba(24,28,25,0.06)] transition-all duration-300 flex items-center justify-center select-none overflow-hidden [&_svg]:transition-transform [&_svg]:duration-300 [&_svg]:ease-out group-hover:[&_svg]:scale-110 motion-reduce:[&_svg]:transform-none">
           <svg viewBox="0 0 120 120" className="w-[96px] h-[96px]" fill="none" aria-hidden="true">
             <path d="M60 18C64 25 66 29 66 33C66 36.5 63.3 39 60 39C56.7 39 54 36.5 54 33C54 29 56 25 60 18Z" fill="#F2A649" />
             <line x1="60" y1="39" x2="60" y2="46" stroke="#3A3A3A" strokeWidth="2" strokeLinecap="round" />
@@ -963,7 +963,7 @@ export const ProductIllustration: React.FC<ProductIllustrationProps> = ({ type }
 
     case 'gift-hamper':
       return (
-        <div className="relative w-full h-[136px] rounded-2xl bg-[var(--theme-card)] group-hover:bg-[var(--theme-card-hover)] transition-colors flex items-center justify-center select-none overflow-hidden">
+        <div className="relative w-full h-[136px] rounded-2xl bg-[var(--theme-card)] group-hover:bg-[var(--theme-card-hover)] border border-[var(--theme-border)] group-hover:border-[var(--theme-border-strong)] group-hover:shadow-[0_6px_18px_rgba(24,28,25,0.06)] transition-all duration-300 flex items-center justify-center select-none overflow-hidden [&_svg]:transition-transform [&_svg]:duration-300 [&_svg]:ease-out group-hover:[&_svg]:scale-110 motion-reduce:[&_svg]:transform-none">
           <svg viewBox="0 0 120 120" className="w-[96px] h-[96px]" fill="none" aria-hidden="true">
             <path d="M60 36C52 24 38 24 38 32C38 38 48 38 60 38C72 38 82 38 82 32C82 24 68 24 60 36Z" stroke="var(--theme-primary)" strokeWidth="3.5" strokeLinejoin="round" />
             <rect x="22" y="38" width="76" height="16" rx="4" fill="#F4EFE6" stroke="#B8B09E" strokeWidth="1.8" />
@@ -975,7 +975,7 @@ export const ProductIllustration: React.FC<ProductIllustrationProps> = ({ type }
 
     case 'insulated-tumbler':
       return (
-        <div className="relative w-full h-[136px] rounded-2xl bg-[var(--theme-card)] group-hover:bg-[var(--theme-card-hover)] transition-colors flex items-center justify-center select-none overflow-hidden">
+        <div className="relative w-full h-[136px] rounded-2xl bg-[var(--theme-card)] group-hover:bg-[var(--theme-card-hover)] border border-[var(--theme-border)] group-hover:border-[var(--theme-border-strong)] group-hover:shadow-[0_6px_18px_rgba(24,28,25,0.06)] transition-all duration-300 flex items-center justify-center select-none overflow-hidden [&_svg]:transition-transform [&_svg]:duration-300 [&_svg]:ease-out group-hover:[&_svg]:scale-110 motion-reduce:[&_svg]:transform-none">
           <svg viewBox="0 0 120 120" className="w-[96px] h-[96px]" fill="none" aria-hidden="true">
             <rect x="44" y="18" width="32" height="12" rx="4" fill="#2F3532" />
             <path d="M38 30H82L78 98C77.8 102 74.5 105 70.5 105H49.5C45.5 105 42.2 102 42 98L38 30Z" fill="#6F8C7B" stroke="#4D6657" strokeWidth="1.8" />
@@ -986,7 +986,7 @@ export const ProductIllustration: React.FC<ProductIllustrationProps> = ({ type }
 
     case 'leather-cardholder':
       return (
-        <div className="relative w-full h-[136px] rounded-2xl bg-[var(--theme-card)] group-hover:bg-[var(--theme-card-hover)] transition-colors flex items-center justify-center select-none overflow-hidden">
+        <div className="relative w-full h-[136px] rounded-2xl bg-[var(--theme-card)] group-hover:bg-[var(--theme-card-hover)] border border-[var(--theme-border)] group-hover:border-[var(--theme-border-strong)] group-hover:shadow-[0_6px_18px_rgba(24,28,25,0.06)] transition-all duration-300 flex items-center justify-center select-none overflow-hidden [&_svg]:transition-transform [&_svg]:duration-300 [&_svg]:ease-out group-hover:[&_svg]:scale-110 motion-reduce:[&_svg]:transform-none">
           <svg viewBox="0 0 120 120" className="w-[96px] h-[96px]" fill="none" aria-hidden="true">
             <rect x="22" y="34" width="76" height="54" rx="10" fill="#9E633C" stroke="#754627" strokeWidth="1.8" />
             <path d="M22 54H98" stroke="#754627" strokeWidth="1.8" />
@@ -998,7 +998,7 @@ export const ProductIllustration: React.FC<ProductIllustrationProps> = ({ type }
 
     case 'wireless-earbuds':
       return (
-        <div className="relative w-full h-[136px] rounded-2xl bg-[var(--theme-card)] group-hover:bg-[var(--theme-card-hover)] transition-colors flex items-center justify-center select-none overflow-hidden">
+        <div className="relative w-full h-[136px] rounded-2xl bg-[var(--theme-card)] group-hover:bg-[var(--theme-card-hover)] border border-[var(--theme-border)] group-hover:border-[var(--theme-border-strong)] group-hover:shadow-[0_6px_18px_rgba(24,28,25,0.06)] transition-all duration-300 flex items-center justify-center select-none overflow-hidden [&_svg]:transition-transform [&_svg]:duration-300 [&_svg]:ease-out group-hover:[&_svg]:scale-110 motion-reduce:[&_svg]:transform-none">
           <svg viewBox="0 0 120 120" className="w-[96px] h-[96px]" fill="none" aria-hidden="true">
             <rect x="26" y="30" width="68" height="62" rx="18" fill="#F5F5F2" stroke="#C5C9C6" strokeWidth="2" />
             <line x1="26" y1="54" x2="94" y2="54" stroke="#D2D6D3" strokeWidth="1.8" />
@@ -1009,7 +1009,7 @@ export const ProductIllustration: React.FC<ProductIllustrationProps> = ({ type }
 
     case 'classic-watch':
       return (
-        <div className="relative w-full h-[136px] rounded-2xl bg-[var(--theme-card)] group-hover:bg-[var(--theme-card-hover)] transition-colors flex items-center justify-center select-none overflow-hidden">
+        <div className="relative w-full h-[136px] rounded-2xl bg-[var(--theme-card)] group-hover:bg-[var(--theme-card-hover)] border border-[var(--theme-border)] group-hover:border-[var(--theme-border-strong)] group-hover:shadow-[0_6px_18px_rgba(24,28,25,0.06)] transition-all duration-300 flex items-center justify-center select-none overflow-hidden [&_svg]:transition-transform [&_svg]:duration-300 [&_svg]:ease-out group-hover:[&_svg]:scale-110 motion-reduce:[&_svg]:transform-none">
           <svg viewBox="0 0 120 120" className="w-[96px] h-[96px]" fill="none" aria-hidden="true">
             <rect x="48" y="14" width="24" height="24" rx="4" fill="#5A4636" />
             <rect x="48" y="82" width="24" height="24" rx="4" fill="#5A4636" />
@@ -1023,7 +1023,7 @@ export const ProductIllustration: React.FC<ProductIllustrationProps> = ({ type }
 
     case 'ceramic-vase':
       return (
-        <div className="relative w-full h-[136px] rounded-2xl bg-[var(--theme-card)] group-hover:bg-[var(--theme-card-hover)] transition-colors flex items-center justify-center select-none overflow-hidden">
+        <div className="relative w-full h-[136px] rounded-2xl bg-[var(--theme-card)] group-hover:bg-[var(--theme-card-hover)] border border-[var(--theme-border)] group-hover:border-[var(--theme-border-strong)] group-hover:shadow-[0_6px_18px_rgba(24,28,25,0.06)] transition-all duration-300 flex items-center justify-center select-none overflow-hidden [&_svg]:transition-transform [&_svg]:duration-300 [&_svg]:ease-out group-hover:[&_svg]:scale-110 motion-reduce:[&_svg]:transform-none">
           <svg viewBox="0 0 120 120" className="w-[96px] h-[96px]" fill="none" aria-hidden="true">
             <path d="M48 26H72L68 42C78 52 84 68 78 94C76.5 100 71 104 60 104C49 104 43.5 100 42 94C36 68 42 52 52 42L48 26Z" fill="#ECE7DC" stroke="#BDB5A4" strokeWidth="1.8" strokeLinejoin="round" />
             <line x1="54" y1="48" x2="52" y2="96" stroke="#D5CEBF" strokeWidth="1.4" />
@@ -1035,7 +1035,7 @@ export const ProductIllustration: React.FC<ProductIllustrationProps> = ({ type }
 
     case 'bundle-cardholder':
       return (
-        <div className="relative w-full h-[136px] rounded-2xl bg-[var(--theme-card)] group-hover:bg-[var(--theme-card-hover)] transition-colors flex items-center justify-center select-none overflow-hidden">
+        <div className="relative w-full h-[136px] rounded-2xl bg-[var(--theme-card)] group-hover:bg-[var(--theme-card-hover)] border border-[var(--theme-border)] group-hover:border-[var(--theme-border-strong)] group-hover:shadow-[0_6px_18px_rgba(24,28,25,0.06)] transition-all duration-300 flex items-center justify-center select-none overflow-hidden [&_svg]:transition-transform [&_svg]:duration-300 [&_svg]:ease-out group-hover:[&_svg]:scale-110 motion-reduce:[&_svg]:transform-none">
           <svg viewBox="0 0 110 130" className="w-[94px] h-[112px]" aria-hidden="true">
             <path d="M28 28H82L75 114H35L28 28Z" fill="var(--theme-primary)" stroke="#CBD5D0" strokeWidth="1.5" />
             <path d="M28 28H82L81 42H29L28 28Z" fill="#E8D5C4" />
@@ -1046,7 +1046,7 @@ export const ProductIllustration: React.FC<ProductIllustrationProps> = ({ type }
 
     case 'triple-choc':
       return (
-        <div className="relative w-full h-[136px] rounded-2xl bg-[var(--theme-card)] group-hover:bg-[var(--theme-card-hover)] transition-colors flex items-center justify-center select-none overflow-hidden">
+        <div className="relative w-full h-[136px] rounded-2xl bg-[var(--theme-card)] group-hover:bg-[var(--theme-card-hover)] border border-[var(--theme-border)] group-hover:border-[var(--theme-border-strong)] group-hover:shadow-[0_6px_18px_rgba(24,28,25,0.06)] transition-all duration-300 flex items-center justify-center select-none overflow-hidden [&_svg]:transition-transform [&_svg]:duration-300 [&_svg]:ease-out group-hover:[&_svg]:scale-110 motion-reduce:[&_svg]:transform-none">
           <svg viewBox="0 0 110 130" className="w-[94px] h-[112px]" aria-hidden="true">
             <path d="M28 28H82L75 114H35L28 28Z" fill="#DFC7B4" stroke="#CBD5D0" strokeWidth="1.5" />
             <path d="M28 28H82L80 54H30L28 28Z" fill="#6B3D2E" />
@@ -1058,7 +1058,7 @@ export const ProductIllustration: React.FC<ProductIllustrationProps> = ({ type }
 
     case 'white-choc':
       return (
-        <div className="relative w-full h-[136px] rounded-2xl bg-[var(--theme-card)] group-hover:bg-[var(--theme-card-hover)] transition-colors flex items-center justify-center select-none overflow-hidden">
+        <div className="relative w-full h-[136px] rounded-2xl bg-[var(--theme-card)] group-hover:bg-[var(--theme-card-hover)] border border-[var(--theme-border)] group-hover:border-[var(--theme-border-strong)] group-hover:shadow-[0_6px_18px_rgba(24,28,25,0.06)] transition-all duration-300 flex items-center justify-center select-none overflow-hidden [&_svg]:transition-transform [&_svg]:duration-300 [&_svg]:ease-out group-hover:[&_svg]:scale-110 motion-reduce:[&_svg]:transform-none">
           <svg viewBox="0 0 110 130" className="w-[94px] h-[112px]" aria-hidden="true">
             <path d="M28 28H82L75 114H35L28 28Z" fill="#E8DCCB" stroke="#CBD5D0" strokeWidth="1.5" />
             <rect x="35" y="33" width="14" height="12" rx="2" fill="#F8F4EC" opacity="0.85" />
@@ -1070,7 +1070,7 @@ export const ProductIllustration: React.FC<ProductIllustrationProps> = ({ type }
 
     case 'berry-frappe':
       return (
-        <div className="relative w-full h-[136px] rounded-2xl bg-[var(--theme-card)] group-hover:bg-[var(--theme-card-hover)] transition-colors flex items-center justify-center select-none overflow-hidden">
+        <div className="relative w-full h-[136px] rounded-2xl bg-[var(--theme-card)] group-hover:bg-[var(--theme-card-hover)] border border-[var(--theme-border)] group-hover:border-[var(--theme-border-strong)] group-hover:shadow-[0_6px_18px_rgba(24,28,25,0.06)] transition-all duration-300 flex items-center justify-center select-none overflow-hidden [&_svg]:transition-transform [&_svg]:duration-300 [&_svg]:ease-out group-hover:[&_svg]:scale-110 motion-reduce:[&_svg]:transform-none">
           <svg viewBox="0 0 110 130" className="w-[94px] h-[112px]" aria-hidden="true">
             <path d="M28 28H82L75 114H35L28 28Z" fill="#E395A4" stroke="#CBD5D0" strokeWidth="1.5" />
             <path d="M28 28H82L81 44H29L28 28Z" fill="#FFFDF9" />
@@ -1081,7 +1081,7 @@ export const ProductIllustration: React.FC<ProductIllustrationProps> = ({ type }
 
     case 'iced-americano':
       return (
-        <div className="relative w-full h-[136px] rounded-2xl bg-[var(--theme-card)] group-hover:bg-[var(--theme-card-hover)] transition-colors flex items-center justify-center select-none overflow-hidden">
+        <div className="relative w-full h-[136px] rounded-2xl bg-[var(--theme-card)] group-hover:bg-[var(--theme-card-hover)] border border-[var(--theme-border)] group-hover:border-[var(--theme-border-strong)] group-hover:shadow-[0_6px_18px_rgba(24,28,25,0.06)] transition-all duration-300 flex items-center justify-center select-none overflow-hidden [&_svg]:transition-transform [&_svg]:duration-300 [&_svg]:ease-out group-hover:[&_svg]:scale-110 motion-reduce:[&_svg]:transform-none">
           <svg viewBox="0 0 110 130" className="w-[94px] h-[112px]" aria-hidden="true">
             <path d="M28 28H82L75 114H35L28 28Z" fill="#3B2316" stroke="#CBD5D0" strokeWidth="1.5" />
             <rect x="35" y="32" width="14" height="12" rx="2" fill="#7C533E" opacity="0.65" />
@@ -1093,7 +1093,7 @@ export const ProductIllustration: React.FC<ProductIllustrationProps> = ({ type }
 
     case 'ceo-latte':
       return (
-        <div className="relative w-full h-[136px] rounded-2xl bg-[var(--theme-card)] group-hover:bg-[var(--theme-card-hover)] transition-colors flex items-center justify-center select-none overflow-hidden">
+        <div className="relative w-full h-[136px] rounded-2xl bg-[var(--theme-card)] group-hover:bg-[var(--theme-card-hover)] border border-[var(--theme-border)] group-hover:border-[var(--theme-border-strong)] group-hover:shadow-[0_6px_18px_rgba(24,28,25,0.06)] transition-all duration-300 flex items-center justify-center select-none overflow-hidden [&_svg]:transition-transform [&_svg]:duration-300 [&_svg]:ease-out group-hover:[&_svg]:scale-110 motion-reduce:[&_svg]:transform-none">
           <svg viewBox="0 0 110 130" className="w-[94px] h-[112px]" aria-hidden="true">
             <path d="M28 28H82L75 114H35L28 28Z" fill="#C79F7B" stroke="#CBD5D0" strokeWidth="1.5" />
             <path d="M28 28H82L80 54H30L28 28Z" fill="#593522" />
@@ -1104,7 +1104,7 @@ export const ProductIllustration: React.FC<ProductIllustrationProps> = ({ type }
 
     case 'velvet-creme':
       return (
-        <div className="relative w-full h-[136px] rounded-2xl bg-[var(--theme-card)] group-hover:bg-[var(--theme-card-hover)] transition-colors flex items-center justify-center select-none overflow-hidden">
+        <div className="relative w-full h-[136px] rounded-2xl bg-[var(--theme-card)] group-hover:bg-[var(--theme-card-hover)] border border-[var(--theme-border)] group-hover:border-[var(--theme-border-strong)] group-hover:shadow-[0_6px_18px_rgba(24,28,25,0.06)] transition-all duration-300 flex items-center justify-center select-none overflow-hidden [&_svg]:transition-transform [&_svg]:duration-300 [&_svg]:ease-out group-hover:[&_svg]:scale-110 motion-reduce:[&_svg]:transform-none">
           <svg viewBox="0 0 110 130" className="w-[94px] h-[112px]" aria-hidden="true">
             <path d="M28 28H82L75 114H35L28 28Z" fill="#B68B66" stroke="#CBD5D0" strokeWidth="1.5" />
             <path d="M28 28H82L81 44H29L28 28Z" fill="#FAFAF8" />
@@ -1115,7 +1115,7 @@ export const ProductIllustration: React.FC<ProductIllustrationProps> = ({ type }
 
     case 'matcha-latte':
       return (
-        <div className="relative w-full h-[136px] rounded-2xl bg-[var(--theme-card)] group-hover:bg-[var(--theme-card-hover)] transition-colors flex items-center justify-center select-none overflow-hidden">
+        <div className="relative w-full h-[136px] rounded-2xl bg-[var(--theme-card)] group-hover:bg-[var(--theme-card-hover)] border border-[var(--theme-border)] group-hover:border-[var(--theme-border-strong)] group-hover:shadow-[0_6px_18px_rgba(24,28,25,0.06)] transition-all duration-300 flex items-center justify-center select-none overflow-hidden [&_svg]:transition-transform [&_svg]:duration-300 [&_svg]:ease-out group-hover:[&_svg]:scale-110 motion-reduce:[&_svg]:transform-none">
           <svg viewBox="0 0 110 130" className="w-[94px] h-[112px]" aria-hidden="true">
             <path d="M28 28H82L75 114H35L28 28Z" fill="#EAE5D9" stroke="#CBD5D0" strokeWidth="1.5" />
             <path d="M28 28H82L80 58H30L28 28Z" fill="#4D8A56" />
@@ -1126,7 +1126,7 @@ export const ProductIllustration: React.FC<ProductIllustrationProps> = ({ type }
 
     case 'burnt-cheesecake':
       return (
-        <div className="relative w-full h-[136px] rounded-2xl bg-[var(--theme-card)] group-hover:bg-[var(--theme-card-hover)] transition-colors flex items-center justify-center select-none overflow-hidden">
+        <div className="relative w-full h-[136px] rounded-2xl bg-[var(--theme-card)] group-hover:bg-[var(--theme-card-hover)] border border-[var(--theme-border)] group-hover:border-[var(--theme-border-strong)] group-hover:shadow-[0_6px_18px_rgba(24,28,25,0.06)] transition-all duration-300 flex items-center justify-center select-none overflow-hidden [&_svg]:transition-transform [&_svg]:duration-300 [&_svg]:ease-out group-hover:[&_svg]:scale-110 motion-reduce:[&_svg]:transform-none">
           <svg viewBox="0 0 120 120" className="w-[98px] h-[98px]" aria-hidden="true">
             <ellipse cx="60" cy="94" rx="42" ry="7" fill="#E3E6E2" />
             <path d="M24 58L74 34L96 54V88H24V58Z" fill="#F4E2B8" stroke="#CBD5D0" strokeWidth="1.4" strokeLinejoin="round" />
@@ -1139,7 +1139,7 @@ export const ProductIllustration: React.FC<ProductIllustrationProps> = ({ type }
 
     case 'choco-cake':
       return (
-        <div className="relative w-full h-[136px] rounded-2xl bg-[var(--theme-card)] group-hover:bg-[var(--theme-card-hover)] transition-colors flex items-center justify-center select-none overflow-hidden">
+        <div className="relative w-full h-[136px] rounded-2xl bg-[var(--theme-card)] group-hover:bg-[var(--theme-card-hover)] border border-[var(--theme-border)] group-hover:border-[var(--theme-border-strong)] group-hover:shadow-[0_6px_18px_rgba(24,28,25,0.06)] transition-all duration-300 flex items-center justify-center select-none overflow-hidden [&_svg]:transition-transform [&_svg]:duration-300 [&_svg]:ease-out group-hover:[&_svg]:scale-110 motion-reduce:[&_svg]:transform-none">
           <svg viewBox="0 0 120 120" className="w-[98px] h-[98px]" aria-hidden="true">
             <ellipse cx="60" cy="94" rx="42" ry="7" fill="#E3E6E2" />
             <path d="M24 56L72 34L96 52V88H24V56Z" fill="#5A3324" stroke="#CBD5D0" strokeWidth="1.4" strokeLinejoin="round" />
@@ -1153,7 +1153,7 @@ export const ProductIllustration: React.FC<ProductIllustrationProps> = ({ type }
 
     case 'matcha-cake':
       return (
-        <div className="relative w-full h-[136px] rounded-2xl bg-[var(--theme-card)] group-hover:bg-[var(--theme-card-hover)] transition-colors flex items-center justify-center select-none overflow-hidden">
+        <div className="relative w-full h-[136px] rounded-2xl bg-[var(--theme-card)] group-hover:bg-[var(--theme-card-hover)] border border-[var(--theme-border)] group-hover:border-[var(--theme-border-strong)] group-hover:shadow-[0_6px_18px_rgba(24,28,25,0.06)] transition-all duration-300 flex items-center justify-center select-none overflow-hidden [&_svg]:transition-transform [&_svg]:duration-300 [&_svg]:ease-out group-hover:[&_svg]:scale-110 motion-reduce:[&_svg]:transform-none">
           <svg viewBox="0 0 120 120" className="w-[98px] h-[98px]" aria-hidden="true">
             <ellipse cx="60" cy="94" rx="42" ry="7" fill="#E3E6E2" />
             <path d="M24 56L72 34L96 52V88H24V56Z" fill="#EAE6D9" stroke="#CBD5D0" strokeWidth="1.4" strokeLinejoin="round" />
@@ -1168,7 +1168,7 @@ export const ProductIllustration: React.FC<ProductIllustrationProps> = ({ type }
 
     case 'tiramisu-cake':
       return (
-        <div className="relative w-full h-[136px] rounded-2xl bg-[var(--theme-card)] group-hover:bg-[var(--theme-card-hover)] transition-colors flex items-center justify-center select-none overflow-hidden">
+        <div className="relative w-full h-[136px] rounded-2xl bg-[var(--theme-card)] group-hover:bg-[var(--theme-card-hover)] border border-[var(--theme-border)] group-hover:border-[var(--theme-border-strong)] group-hover:shadow-[0_6px_18px_rgba(24,28,25,0.06)] transition-all duration-300 flex items-center justify-center select-none overflow-hidden [&_svg]:transition-transform [&_svg]:duration-300 [&_svg]:ease-out group-hover:[&_svg]:scale-110 motion-reduce:[&_svg]:transform-none">
           <svg viewBox="0 0 120 120" className="w-[98px] h-[98px]" aria-hidden="true">
             <ellipse cx="60" cy="94" rx="42" ry="7" fill="#E3E6E2" />
             <rect x="26" y="46" width="68" height="42" rx="4" fill="#F5EFE2" stroke="#CBD5D0" strokeWidth="1.4" />
@@ -1181,7 +1181,7 @@ export const ProductIllustration: React.FC<ProductIllustrationProps> = ({ type }
 
     case 'croissant':
       return (
-        <div className="relative w-full h-[136px] rounded-2xl bg-[var(--theme-card)] group-hover:bg-[var(--theme-card-hover)] transition-colors flex items-center justify-center select-none overflow-hidden">
+        <div className="relative w-full h-[136px] rounded-2xl bg-[var(--theme-card)] group-hover:bg-[var(--theme-card-hover)] border border-[var(--theme-border)] group-hover:border-[var(--theme-border-strong)] group-hover:shadow-[0_6px_18px_rgba(24,28,25,0.06)] transition-all duration-300 flex items-center justify-center select-none overflow-hidden [&_svg]:transition-transform [&_svg]:duration-300 [&_svg]:ease-out group-hover:[&_svg]:scale-110 motion-reduce:[&_svg]:transform-none">
           <svg viewBox="0 0 120 120" className="w-[98px] h-[98px]" aria-hidden="true">
             <ellipse cx="60" cy="92" rx="42" ry="7" fill="#E3E6E2" />
             <path
@@ -1209,7 +1209,7 @@ export const ProductIllustration: React.FC<ProductIllustrationProps> = ({ type }
 
     case 'pain-au-chocolat':
       return (
-        <div className="relative w-full h-[136px] rounded-2xl bg-[var(--theme-card)] group-hover:bg-[var(--theme-card-hover)] transition-colors flex items-center justify-center select-none overflow-hidden">
+        <div className="relative w-full h-[136px] rounded-2xl bg-[var(--theme-card)] group-hover:bg-[var(--theme-card-hover)] border border-[var(--theme-border)] group-hover:border-[var(--theme-border-strong)] group-hover:shadow-[0_6px_18px_rgba(24,28,25,0.06)] transition-all duration-300 flex items-center justify-center select-none overflow-hidden [&_svg]:transition-transform [&_svg]:duration-300 [&_svg]:ease-out group-hover:[&_svg]:scale-110 motion-reduce:[&_svg]:transform-none">
           <svg viewBox="0 0 120 120" className="w-[98px] h-[98px]" aria-hidden="true">
             <ellipse cx="60" cy="92" rx="42" ry="7" fill="#E3E6E2" />
             <rect x="24" y="44" width="72" height="44" rx="12" fill="#CFA05A" stroke="#AC7B36" strokeWidth="1.5" />
@@ -1223,7 +1223,7 @@ export const ProductIllustration: React.FC<ProductIllustrationProps> = ({ type }
 
     case 'cinnamon-roll':
       return (
-        <div className="relative w-full h-[136px] rounded-2xl bg-[var(--theme-card)] group-hover:bg-[var(--theme-card-hover)] transition-colors flex items-center justify-center select-none overflow-hidden">
+        <div className="relative w-full h-[136px] rounded-2xl bg-[var(--theme-card)] group-hover:bg-[var(--theme-card-hover)] border border-[var(--theme-border)] group-hover:border-[var(--theme-border-strong)] group-hover:shadow-[0_6px_18px_rgba(24,28,25,0.06)] transition-all duration-300 flex items-center justify-center select-none overflow-hidden [&_svg]:transition-transform [&_svg]:duration-300 [&_svg]:ease-out group-hover:[&_svg]:scale-110 motion-reduce:[&_svg]:transform-none">
           <svg viewBox="0 0 120 120" className="w-[98px] h-[98px]" aria-hidden="true">
             <ellipse cx="60" cy="94" rx="40" ry="7" fill="#E3E6E2" />
             <ellipse cx="60" cy="64" rx="34" ry="26" fill="#C98A4B" stroke="#9B622F" strokeWidth="1.5" />
@@ -1248,7 +1248,7 @@ export const ProductIllustration: React.FC<ProductIllustrationProps> = ({ type }
 
     case 'berry-danish':
       return (
-        <div className="relative w-full h-[136px] rounded-2xl bg-[var(--theme-card)] group-hover:bg-[var(--theme-card-hover)] transition-colors flex items-center justify-center select-none overflow-hidden">
+        <div className="relative w-full h-[136px] rounded-2xl bg-[var(--theme-card)] group-hover:bg-[var(--theme-card-hover)] border border-[var(--theme-border)] group-hover:border-[var(--theme-border-strong)] group-hover:shadow-[0_6px_18px_rgba(24,28,25,0.06)] transition-all duration-300 flex items-center justify-center select-none overflow-hidden [&_svg]:transition-transform [&_svg]:duration-300 [&_svg]:ease-out group-hover:[&_svg]:scale-110 motion-reduce:[&_svg]:transform-none">
           <svg viewBox="0 0 120 120" className="w-[98px] h-[98px]" aria-hidden="true">
             <ellipse cx="60" cy="94" rx="40" ry="7" fill="#E3E6E2" />
             <rect
@@ -1273,7 +1273,7 @@ export const ProductIllustration: React.FC<ProductIllustrationProps> = ({ type }
     case 'default-product':
     default:
       return (
-        <div className="relative w-full h-[136px] rounded-2xl bg-[var(--theme-card)] group-hover:bg-[var(--theme-card-hover)] transition-colors flex items-center justify-center select-none overflow-hidden">
+        <div className="relative w-full h-[136px] rounded-2xl bg-[var(--theme-card)] group-hover:bg-[var(--theme-card-hover)] border border-[var(--theme-border)] group-hover:border-[var(--theme-border-strong)] group-hover:shadow-[0_6px_18px_rgba(24,28,25,0.06)] transition-all duration-300 flex items-center justify-center select-none overflow-hidden [&_svg]:transition-transform [&_svg]:duration-300 [&_svg]:ease-out group-hover:[&_svg]:scale-110 motion-reduce:[&_svg]:transform-none">
           <svg viewBox="0 0 120 120" className="w-[92px] h-[92px]" fill="none" aria-hidden="true">
             <path d="M44 46V36C44 27.2 51.2 20 60 20C68.8 20 76 27.2 76 36V46" stroke="var(--theme-primary)" strokeWidth="4" strokeLinecap="round" opacity="0.85" />
             <path d="M30 44H90L86 98C85.7 101.5 82.8 104 79.3 104H40.7C37.2 104 34.3 101.5 34 98L30 44Z" fill="#EFEAE0" stroke="#C4BDB0" strokeWidth="1.8" strokeLinejoin="round" />

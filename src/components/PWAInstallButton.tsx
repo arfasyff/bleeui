@@ -41,9 +41,9 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
           type="button"
           onClick={handleInstallClick}
           aria-label="Install Blee.my app"
-          className="h-10 px-3 rounded-xl bg-[var(--theme-tint)] hover:bg-[var(--theme-tint-hover)] active:scale-95 transition-all flex items-center gap-1.5 text-[11.5px] font-semibold text-[var(--theme-primary)] shrink-0 whitespace-nowrap cursor-pointer"
+          className="h-8 px-2.5 rounded-full bg-white hover:bg-[var(--theme-rail)] border border-[var(--theme-border-strong)] active:scale-95 transition-all inline-flex items-center gap-1.5 text-[11.5px] font-medium text-[var(--theme-muted)] hover:text-[var(--theme-ink)] shrink-0 whitespace-nowrap cursor-pointer"
         >
-          <Download className="w-3.5 h-3.5 stroke-[2.2]" />
+          <Download className="w-3.5 h-3.5 stroke-[2.1] shrink-0" />
           <span>Install</span>
         </button>
       ) : (

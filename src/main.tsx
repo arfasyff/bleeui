@@ -5,9 +5,6 @@ import './index.css';
 import App from './App';
 import AdminApp from './admin/AdminApp';
 import { isAdminPath } from './lib/tenantContext';
-import { installPreviewMockApi } from './lib/previewMockApi';
-
-installPreviewMockApi();
 
 function RootShell() {
   const [surface, setSurface] = useState<'storefront' | 'admin'>(() =>

@@ -27,15 +27,18 @@ export type MenuItemType = string;
 export type PaymentMethod = 'counter' | 'duitnow_qr';
 
 export type HeroStyle = 'classic' | 'centered' | 'card' | 'compact';
+export type BackgroundThemeId = 'white' | 'cream' | 'stone' | 'sage' | 'blush';
 
 export interface StoreInfo {
   id: string;
   slug: string;
   name: string;
   themeId: string;
+  bgTheme?: BackgroundThemeId;
   heroStyle?: HeroStyle;
   heroImageUrl?: string | null;
   heroSubtitle?: string | null;
+  liveNotice?: string | null;
   instagramUrl?: string | null;
   threadsUrl?: string | null;
   tiktokUrl?: string | null;

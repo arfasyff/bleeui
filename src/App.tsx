@@ -1,14 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { CheckCircle2, ChevronRight, Plus, Share2, Truck } from 'lucide-react';
+import { Check, CheckCircle2, ChevronRight, Link2, Plus, Search, ShoppingBag, Truck, X } from 'lucide-react';
 import {
   CategoryIcon,
   ProductIllustration,
 } from './components/illustrations/MenuIllustrations';
 import { CartDrawer } from './components/modals/CartDrawer';
+import { OrderTrackerModal } from './components/modals/OrderTrackerModal';
 import { ProductSheet } from './components/modals/ProductSheet';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { StoreHero } from './components/StoreHero';
-import { PWAInstallButton } from './components/PWAInstallButton';
 import { CATEGORIES } from './data/menuData';
 import { LIGHT_THEMES } from './data/themes';
 import { fetchStorefront } from './lib/api';
@@ -19,12 +19,74 @@ import type {
   MenuCategory,
   MenuItem,
   ModifierGroup,
+  PlacedOrder,
   StoreInfo,
 } from './types/menu';
+
+function normalizeSocialUrl(
+  raw: string | null | undefined,
+  kind: 'instagram' | 'threads' | 'tiktok' | 'custom'
+): string | null {
+  const val = raw?.trim();
+  if (!val) return null;
+  if (/^https?:\/\//i.test(val)) return val;
+  const cleanHandle = val.replace(/^@+/, '').replace(/^\/+/, '');
+  if (!cleanHandle) return null;
+  if (kind === 'instagram') return `https://instagram.com/${cleanHandle}`;
+  if (kind === 'threads') return `https://www.threads.net/@${cleanHandle}`;
+  if (kind === 'tiktok') return `https://www.tiktok.com/@${cleanHandle}`;
+  return `https://${val}`;
+}
+
+function getCustomLinkLabel(url: string): string {
+  try {
+    const host = new URL(url).hostname.replace(/^www\./i, '');
+    return host.length > 18 ? 'Website' : host;
+  } catch {
+    return 'Website';
+  }
+}
+
+const InstagramIcon: React.FC<{ className?: string }> = ({ className }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+    <rect width="20" height="20" x="2" y="2" rx="5" ry="5" />
+    <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
+    <line x1="17.5" x2="17.51" y1="6.5" y2="6.5" />
+  </svg>
+);
+
+const ThreadsIcon: React.FC<{ className?: string }> = ({ className }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+    <path d="M19 12a7 7 0 1 0-3.2 5.9" />
+    <path d="M15.2 12a3.2 3.2 0 1 1-3.2-3.2c1.8 0 3.2 1.2 3.2 3.2v1.2a2.1 2.1 0 0 0 4.2 0V12" />
+  </svg>
+);
+
+const TikTokIcon: React.FC<{ className?: string }> = ({ className }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+    <path d="M9 12a4 4 0 1 0 4 4V4a5 5 0 0 0 5 5" />
+  </svg>
+);
 
 const TENANT_STORAGE_SCOPE = getPathStoreSlug() || window.location.host;
 const CART_STORAGE_KEY = `order_pwa_cart_v1_${TENANT_STORAGE_SCOPE}`;
 const STOREFRONT_CACHE_KEY = `order_pwa_storefront_v1_${TENANT_STORAGE_SCOPE}`;
+const RECENT_ORDER_KEY = `bleemy_recent_order_v1_${TENANT_STORAGE_SCOPE}`;
+
+function loadRecentOrderRef(): string | null {
+  try {
+    const raw = localStorage.getItem(RECENT_ORDER_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { queueNumber?: string; savedAt?: number };
+    // Keep active shortcut for 7 days
+    if (parsed.queueNumber && (!parsed.savedAt || Date.now() - parsed.savedAt < 7 * 86400 * 1000)) {
+      return parsed.queueNumber;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
 
 function loadInitialStoreInfo(): StoreInfo | null {
   try {
@@ -107,6 +169,37 @@ export default function App() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
 
+  // Storefront Instant Product Search
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (searchOpen) {
+      window.setTimeout(() => searchInputRef.current?.focus(), 20);
+    }
+  }, [searchOpen]);
+
+  // Buyer Live Order Tracker
+  const [recentOrderRef, setRecentOrderRef] = useState<string | null>(loadRecentOrderRef);
+  const [isTrackerOpen, setIsTrackerOpen] = useState(false);
+
+  const saveRecentOrderRef = (queueNumber: string) => {
+    setRecentOrderRef(queueNumber);
+    try {
+      localStorage.setItem(
+        RECENT_ORDER_KEY,
+        JSON.stringify({ queueNumber, savedAt: Date.now() })
+      );
+    } catch {
+      // Ignore storage quota errors
+    }
+  };
+
+  const handleOrderPlaced = (order: PlacedOrder) => {
+    saveRecentOrderRef(order.queueNumber);
+  };
+
   // Product Customization Bottom Sheet State
   const [selectedProduct, setSelectedProduct] = useState<MenuItem | null>(null);
   const deepLinkHandled = useRef(false);
@@ -173,14 +266,18 @@ export default function App() {
   const [cartItems, setCartItems] = useState<CartItem[]>(loadInitialCart);
   const [appliedPromoCode, setAppliedPromoCode] = useState<string | null>(null);
   const [isCartOpen, setIsCartOpen] = useState(false);
+  const [showFirstAddInfo, setShowFirstAddInfo] = useState(false);
+  const hasShownFirstAddRef = useRef(cartItems.length > 0);
 
   // Refs for scroll-sync between Category Nav and Product Feed
   const productFeedRef = useRef<HTMLElement | null>(null);
+  const navSentinelRef = useRef<HTMLDivElement | null>(null);
   const categoryNavRef = useRef<HTMLElement | null>(null);
   const categoryBtnRefs = useRef<Partial<Record<CategoryId, HTMLButtonElement | null>>>({});
   const sectionRefs = useRef<Partial<Record<CategoryId, HTMLDivElement | null>>>({});
   const isProgrammaticScroll = useRef(false);
   const scrollTimerRef = useRef<number | null>(null);
+  const [isNavStuck, setIsNavStuck] = useState(false);
 
   useEffect(() => {
     return () => {
@@ -191,11 +288,12 @@ export default function App() {
 
   useEffect(() => {
     document.documentElement.dataset.theme = activeTheme.id;
+    document.documentElement.dataset.bg = storeInfo?.bgTheme || 'white';
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) {
       metaTheme.setAttribute('content', activeTheme.themeColor);
     }
-  }, [activeTheme]);
+  }, [activeTheme, storeInfo?.bgTheme]);
 
   useEffect(() => {
     if (storeInfo?.name) {
@@ -208,6 +306,9 @@ export default function App() {
       localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cartItems));
     } catch {
       // Ignore storage quota errors in restricted browsing modes
+    }
+    if (cartItems.length === 0) {
+      setShowFirstAddInfo(false);
     }
   }, [cartItems]);
 
@@ -262,8 +363,7 @@ export default function App() {
     const target = sectionRefs.current[categoryId];
     if (container && target) {
       isProgrammaticScroll.current = true;
-      const stickyOffset = (categoryNavRef.current?.offsetHeight ?? 56) + 12;
-      const topOffset = Math.max(0, target.offsetTop - stickyOffset);
+      const topOffset = Math.max(0, target.offsetTop - 56);
       container.scrollTo({
         top: topOffset,
         behavior: 'smooth',
@@ -276,9 +376,15 @@ export default function App() {
   };
 
   const handleProductFeedScroll = () => {
-    if (isProgrammaticScroll.current || !productFeedRef.current) return;
-    const stickyOffset = (categoryNavRef.current?.offsetHeight ?? 56) + 32;
-    const scrollTop = productFeedRef.current.scrollTop + stickyOffset;
+    const container = productFeedRef.current;
+    if (!container) return;
+
+    const sentinelTop = navSentinelRef.current?.offsetTop ?? 0;
+    const stuck = sentinelTop > 0 && container.scrollTop >= sentinelTop - 1;
+    setIsNavStuck((prev) => (prev === stuck ? prev : stuck));
+
+    if (isProgrammaticScroll.current) return;
+    const scrollTop = container.scrollTop + 76;
 
     for (let i = categories.length - 1; i >= 0; i--) {
       const cat = categories[i];
@@ -293,6 +399,10 @@ export default function App() {
   };
 
   const handleAddToBag = (newItem: Omit<CartItem, 'uid'>) => {
+    if (!hasShownFirstAddRef.current && cartItems.length === 0) {
+      hasShownFirstAddRef.current = true;
+      setShowFirstAddInfo(true);
+    }
     setCartItems((prev) => [
       ...prev,
       {
@@ -340,6 +450,10 @@ export default function App() {
     ) {
       showToast(`Only ${item.stockQty} left in stock`);
       return;
+    }
+    if (!hasShownFirstAddRef.current && cartItems.length === 0) {
+      hasShownFirstAddRef.current = true;
+      setShowFirstAddInfo(true);
     }
     setCartItems((prev) => {
       const existingIdx = prev.findIndex(
@@ -389,10 +503,39 @@ export default function App() {
       : null;
   const remainingForFreePostage =
     freePostageMin !== null ? Math.max(0, freePostageMin - bagSubtotal) : null;
-  const freePostageProgress =
-    freePostageMin !== null && freePostageMin > 0
-      ? Math.min(100, Math.round((bagSubtotal / freePostageMin) * 100))
-      : 0;
+
+  const emptyBarFulfillmentSummary = useMemo(() => {
+    const methods: string[] = [];
+    if (storeInfo?.pickupEnabled ?? true) methods.push('Pickup');
+    if (storeInfo?.deliveryEnabled) methods.push('Delivery');
+    if (storeInfo?.postageEnabled) methods.push('Postage');
+    return methods.length > 0 ? methods.join(' · ') : 'Pickup & Delivery';
+  }, [storeInfo?.pickupEnabled, storeInfo?.deliveryEnabled, storeInfo?.postageEnabled]);
+
+  // Filtered categories for instant storefront product search
+  const normalizedSearch = searchQuery.trim().toLowerCase();
+  const visibleCategories = useMemo(() => {
+    if (!normalizedSearch) return categories;
+    return categories
+      .map((cat) => ({
+        ...cat,
+        items: cat.items.filter((item) => {
+          const inTitle = item.title.toLowerCase().includes(normalizedSearch);
+          const inTag = item.tag?.toLowerCase().includes(normalizedSearch);
+          const inDesc = item.description?.toLowerCase().includes(normalizedSearch);
+          const inVariants = (item.variants ?? []).some((v) =>
+            v.label.toLowerCase().includes(normalizedSearch)
+          );
+          return inTitle || inTag || inDesc || inVariants;
+        }),
+      }))
+      .filter((cat) => cat.items.length > 0);
+  }, [categories, normalizedSearch]);
+
+  const searchResultCount = useMemo(
+    () => visibleCategories.reduce((sum, cat) => sum + cat.items.length, 0),
+    [visibleCategories]
+  );
 
   // Map product id -> MenuItem for quick lookup (e.g. cart bar thumbnails)
   const itemsById = useMemo(() => {
@@ -432,6 +575,47 @@ export default function App() {
     return counts;
   }, [cartItems]);
 
+  const topBarSocialLinks = useMemo(() => {
+    const links: Array<{ id: string; href: string; label: string; icon: React.ReactNode }> = [];
+    const igHref = normalizeSocialUrl(storeInfo?.instagramUrl, 'instagram');
+    if (igHref) {
+      links.push({
+        id: 'instagram',
+        href: igHref,
+        label: 'Instagram',
+        icon: <InstagramIcon className="w-3.5 h-3.5 shrink-0" />,
+      });
+    }
+    const threadsHref = normalizeSocialUrl(storeInfo?.threadsUrl, 'threads');
+    if (threadsHref) {
+      links.push({
+        id: 'threads',
+        href: threadsHref,
+        label: 'Threads',
+        icon: <ThreadsIcon className="w-3.5 h-3.5 shrink-0" />,
+      });
+    }
+    const tiktokHref = normalizeSocialUrl(storeInfo?.tiktokUrl, 'tiktok');
+    if (tiktokHref) {
+      links.push({
+        id: 'tiktok',
+        href: tiktokHref,
+        label: 'TikTok',
+        icon: <TikTokIcon className="w-3.5 h-3.5 shrink-0" />,
+      });
+    }
+    const customHref = normalizeSocialUrl(storeInfo?.customUrl, 'custom');
+    if (customHref) {
+      links.push({
+        id: 'custom',
+        href: customHref,
+        label: getCustomLinkLabel(customHref),
+        icon: <Link2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />,
+      });
+    }
+    return links;
+  }, [storeInfo?.instagramUrl, storeInfo?.threadsUrl, storeInfo?.tiktokUrl, storeInfo?.customUrl]);
+
   return (
     <div className="w-full h-dvh pt-[env(safe-area-inset-top)] bg-[var(--theme-page)] flex flex-col overflow-hidden relative font-sans antialiased selection:bg-[var(--theme-primary)] selection:text-white transition-colors duration-200">
       {/* Offline Connectivity Banner */}
@@ -450,86 +634,246 @@ export default function App() {
       )}
 
       {/* ============================================================
-          TOP BAR (SHOP TITLE + PWA INSTALL)
+          MAIN STOREFRONT CONTENT (PROFILE + CATALOG LEFT | ORDER FORM RIGHT)
          ============================================================ */}
-      <header className="shrink-0 z-30 bg-[var(--theme-rail)]/95 backdrop-blur-xs border-b border-[var(--theme-border)] transition-colors duration-200">
-        <div className="max-w-6xl mx-auto w-full h-13 px-3.5 md:px-7 flex items-center justify-between gap-3">
-          <span className="font-display text-[17px] sm:text-[19px] font-extrabold tracking-tight text-[var(--theme-primary)] leading-none truncate min-w-0 flex-1">
-            {storeInfo?.name || 'Store'}
-          </span>
-
-          <div className="flex items-center gap-2 shrink-0">
-            <PWAInstallButton
-              variant="compact"
-              onInstalled={() => showToast(`${storeInfo?.name || 'Store'} app installed!`)}
-            />
-            <button
-              type="button"
-              onClick={handleShareStore}
-              aria-label="Share store link"
-              title="Share store link"
-              className="w-8 h-8 rounded-full bg-white/90 hover:bg-white border border-[var(--theme-border-strong)] text-[var(--theme-muted)] hover:text-[var(--theme-ink)] flex items-center justify-center active:scale-95 transition-all cursor-pointer shrink-0"
+      <main className="flex-1 flex flex-col min-h-0 bg-[var(--theme-page)] overflow-hidden transition-colors duration-200">
+        <div className="flex-1 flex min-h-0 max-w-[1380px] mx-auto w-full bg-[var(--theme-page)] md:border-x md:border-[var(--theme-border)] md:shadow-[0_0_28px_rgba(24,28,25,0.04)] overflow-hidden transition-colors duration-200">
+          <div className="flex-1 flex flex-col min-w-0 min-h-0 bg-[var(--theme-page)] overflow-hidden">
+            <section
+              ref={productFeedRef}
+              onScroll={handleProductFeedScroll}
+              className="relative flex-1 min-h-0 bg-[var(--theme-page)] overflow-y-auto scroll-smooth transition-colors duration-200"
             >
-              <Share2 className="w-3.5 h-3.5 stroke-[2.1]" aria-hidden="true" />
-            </button>
-          </div>
-        </div>
-      </header>
+              {/* Instagram-Style Seller Profile at Top (Hidden while actively searching) */}
+              {!normalizedSearch && (
+                <StoreHero
+                  storeInfo={storeInfo}
+                  categories={categories}
+                  onSelectCategory={handleCategoryClick}
+                  socialLinks={topBarSocialLinks}
+                  recentOrderRef={recentOrderRef}
+                  onOpenTracker={() => setIsTrackerOpen(true)}
+                  onShareStore={handleShareStore}
+                  onInstalled={() => showToast(`${storeInfo?.name || 'Store'} app installed!`)}
+                />
+              )}
 
-      {/* ============================================================
-          MAIN STOREFRONT CONTENT (GALLERY + HORIZONTAL RAIL + FEED)
-         ============================================================ */}
-      <main className="flex-1 flex flex-col min-h-0 bg-[var(--theme-page)] md:bg-[var(--theme-rail)]/60 overflow-hidden transition-colors duration-200">
-        <section
-          ref={productFeedRef}
-          onScroll={handleProductFeedScroll}
-          className="relative flex-1 bg-[var(--theme-page)] md:bg-[var(--theme-rail)]/60 overflow-y-auto scroll-smooth transition-colors duration-200"
-        >
-          <div className="max-w-6xl mx-auto w-full min-h-full bg-[var(--theme-page)] md:border-x md:border-[var(--theme-border)] md:shadow-[0_0_28px_rgba(24,28,25,0.04)] pb-28 transition-colors duration-200">
-            {/* Storefront Hero Section (uses store's chosen heroStyle) */}
-            <StoreHero
-              storeInfo={storeInfo}
-              categories={categories}
-              onSelectCategory={handleCategoryClick}
-            />
+              {/* Scroll Sentinel for Minimal -> Boxed Sticky Navigation Transition */}
+              <div ref={navSentinelRef} aria-hidden="true" className="h-px w-full" />
 
-            {/* Sticky Horizontal Category Rail (Below Gallery) */}
-            <nav
-              ref={categoryNavRef}
-              aria-label="Store categories"
-              className="sticky top-0 z-20 bg-[var(--theme-rail)]/95 backdrop-blur-xs border-b border-[var(--theme-border)] select-none transition-colors duration-200"
-            >
-              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar px-3.5 md:px-7 py-2.5">
-                {categories.map((category) => {
-                  const isActive = activeCategoryId === category.id;
-                  return (
-                    <button
-                      key={category.id}
-                      ref={(el) => {
-                        categoryBtnRefs.current[category.id] = el;
-                      }}
-                      type="button"
-                      onClick={() => handleCategoryClick(category.id)}
-                      className={`shrink-0 px-3 py-1.5 rounded-xl flex items-center gap-1.5 whitespace-nowrap transition-all duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--theme-primary)] ${
-                        isActive
-                          ? 'bg-white text-[var(--theme-primary)] font-bold shadow-[0_1px_3px_rgba(24,28,25,0.08)] ring-1 ring-[var(--theme-border-strong)]'
-                          : 'text-[var(--theme-muted)] font-medium hover:bg-[var(--theme-rail-hover)] hover:text-[var(--theme-ink)]'
+              {/* Category Navigation + Instant Search (Minimal & Boxless at Rest, Crisp Sticky Bar on Scroll) */}
+              {(() => {
+                const navElevated = isNavStuck || Boolean(normalizedSearch);
+                return (
+                  <div
+                    className={`sticky top-0 z-20 h-11 px-3.5 md:px-7 flex items-center gap-2 select-none transition-all duration-200 ${
+                      navElevated
+                        ? 'bg-[var(--theme-rail)]/95 backdrop-blur-md border-b border-[var(--theme-border)] shadow-[0_2px_10px_rgba(24,28,25,0.05)]'
+                        : 'bg-[var(--theme-page)] border-b border-[var(--theme-border)]/75'
+                    }`}
+                  >
+                    {/* Mobile & Tablet (< xl): Expanded Full-Width Search Bar */}
+                    {searchOpen ? (
+                      <div className="flex xl:hidden items-center gap-2 flex-1 min-w-0">
+                        <div className="relative flex-1 min-w-0">
+                          <Search className="w-3.5 h-3.5 text-[var(--theme-subtle)] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                          <input
+                            ref={searchInputRef}
+                            type="text"
+                            value={searchQuery}
+                            onChange={(e) => setSearchQuery(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Escape') {
+                                setSearchQuery('');
+                                setSearchOpen(false);
+                              }
+                            }}
+                            placeholder="Search products..."
+                            className="w-full h-8 pl-8 pr-7 rounded-lg bg-white border border-[var(--theme-border-strong)] text-[12.5px] text-[var(--theme-ink)] placeholder:text-[var(--theme-subtle)] focus:outline-none focus:border-[var(--theme-primary)]"
+                          />
+                          {searchQuery && (
+                            <button
+                              type="button"
+                              aria-label="Clear search"
+                              onClick={() => {
+                                setSearchQuery('');
+                                searchInputRef.current?.focus();
+                              }}
+                              className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--theme-subtle)] hover:text-[var(--theme-ink)] cursor-pointer"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSearchQuery('');
+                            setSearchOpen(false);
+                          }}
+                          className="h-8 px-2.5 rounded-lg text-[12px] font-semibold text-[var(--theme-muted)] hover:text-[var(--theme-ink)] hover:bg-[var(--theme-rail-hover)] shrink-0 cursor-pointer whitespace-nowrap"
+                        >
+                          Done
+                        </button>
+                      </div>
+                    ) : null}
+
+                    {/* Category Tabs */}
+                    <nav
+                      ref={categoryNavRef}
+                      aria-label="Store categories"
+                      className={`${
+                        searchOpen ? 'hidden xl:flex' : 'flex'
+                      } h-full items-center ${
+                        navElevated ? 'gap-1.5' : 'gap-4'
+                      } overflow-x-auto overflow-y-hidden no-scrollbar min-w-0 flex-1`}
+                    >
+                      {categories.map((category) => {
+                        const isActive = !normalizedSearch && activeCategoryId === category.id;
+                        return (
+                          <button
+                            key={category.id}
+                            ref={(el) => {
+                              categoryBtnRefs.current[category.id] = el;
+                            }}
+                            type="button"
+                            onClick={() => {
+                              if (normalizedSearch) setSearchQuery('');
+                              handleCategoryClick(category.id);
+                            }}
+                            className={
+                              navElevated
+                                ? `h-8 shrink-0 px-3 rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap border text-[12px] leading-none tracking-[-0.01em] transition-all duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--theme-primary)] ${
+                                    isActive
+                                      ? 'bg-white text-[var(--theme-primary)] font-semibold border-[var(--theme-border-strong)] shadow-[0_1px_2px_rgba(24,28,25,0.06)]'
+                                      : 'bg-transparent text-[var(--theme-muted)] font-medium border-transparent hover:bg-[var(--theme-rail-hover)] hover:text-[var(--theme-ink)]'
+                                  }`
+                                : `h-full shrink-0 px-0.5 inline-flex items-center gap-1.5 whitespace-nowrap border-b-2 -mb-px text-[12.5px] leading-none tracking-[-0.01em] transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--theme-primary)] ${
+                                    isActive
+                                      ? 'border-[var(--theme-primary)] text-[var(--theme-ink)] font-semibold'
+                                      : 'border-transparent text-[var(--theme-subtle)] font-medium hover:text-[var(--theme-ink)]'
+                                  }`
+                            }
+                          >
+                            <span className="inline-flex items-center justify-center w-3.5 h-3.5 [&>svg]:w-3.5 [&>svg]:h-3.5 shrink-0">
+                              <CategoryIcon id={category.iconKey || category.id} active={isActive} />
+                            </span>
+                            <span>{category.railLabel}</span>
+                          </button>
+                        );
+                      })}
+                    </nav>
+
+                    {/* Right Nav Controls: Active Order Quick Track (on scroll) + Search */}
+                    <div
+                      className={`${
+                        searchOpen ? 'hidden xl:flex' : 'flex'
+                      } items-center gap-1.5 shrink-0 ${
+                        navElevated ? 'pl-2 border-l border-[var(--theme-border)]' : 'pl-2'
                       }`}
                     >
-                      <span className="flex items-center justify-center w-4 h-4 [&>svg]:w-4 [&>svg]:h-4 shrink-0">
-                        <CategoryIcon id={category.iconKey || category.id} active={isActive} />
-                      </span>
-                      <span className="text-[12px] leading-none tracking-[-0.01em]">
-                        {category.railLabel}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </nav>
+                      {recentOrderRef && navElevated && (
+                        <button
+                          type="button"
+                          onClick={() => setIsTrackerOpen(true)}
+                          aria-label={`Track order #${recentOrderRef}`}
+                          title={`Track order #${recentOrderRef}`}
+                          className="h-8 px-2.5 rounded-lg bg-white hover:bg-[var(--theme-page)] border border-[var(--theme-border-strong)] text-[var(--theme-ink)] text-[11.5px] font-semibold inline-flex items-center gap-1.5 active:scale-95 transition-all cursor-pointer shrink-0 whitespace-nowrap tabular-nums"
+                        >
+                          <span
+                            className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0"
+                            aria-hidden="true"
+                          />
+                          <span>#{recentOrderRef}</span>
+                        </button>
+                      )}
 
-            <div className="px-3.5 md:px-7 pt-5">
-              {categories.map((category, categoryIndex) => (
+                      {/* Mobile & Tablet (< xl): Compact Icon Trigger */}
+                      <button
+                        type="button"
+                        aria-label="Search products"
+                        title="Search products"
+                        onClick={() => setSearchOpen(true)}
+                        className={`xl:hidden w-8 h-8 rounded-lg flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
+                          normalizedSearch
+                            ? 'bg-[var(--theme-primary)] text-white'
+                            : navElevated
+                            ? 'bg-white/90 hover:bg-white border border-[var(--theme-border-strong)] text-[var(--theme-muted)] hover:text-[var(--theme-ink)]'
+                            : 'bg-transparent hover:bg-[var(--theme-rail)] text-[var(--theme-muted)] hover:text-[var(--theme-ink)]'
+                        }`}
+                      >
+                        <Search className="w-3.5 h-3.5" />
+                      </button>
+
+                      {/* Wide Desktop (xl+): Minimal Search Input */}
+                      <div className="relative hidden xl:block w-44">
+                        <Search className="w-3.5 h-3.5 text-[var(--theme-subtle)] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <input
+                          type="text"
+                          value={searchQuery}
+                          onChange={(e) => setSearchQuery(e.target.value)}
+                          placeholder="Search items..."
+                          className={`w-full h-8 pl-8 pr-6 rounded-lg text-[12px] text-[var(--theme-ink)] placeholder:text-[var(--theme-subtle)] focus:outline-none transition-colors ${
+                            navElevated
+                              ? 'bg-white border border-[var(--theme-border)] focus:border-[var(--theme-primary)]'
+                              : 'bg-transparent border border-transparent hover:bg-[var(--theme-rail)]/65 focus:bg-white focus:border-[var(--theme-border-strong)]'
+                          }`}
+                        />
+                        {searchQuery && (
+                          <button
+                            type="button"
+                            aria-label="Clear search"
+                            onClick={() => setSearchQuery('')}
+                            className="absolute right-1.5 top-1/2 -translate-y-1/2 text-[var(--theme-subtle)] hover:text-[var(--theme-ink)] cursor-pointer"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
+
+              <div className="w-full px-3.5 md:px-7 pt-5 pb-28 lg:pb-10">
+                {normalizedSearch && (
+                  <div className="mb-4 flex items-center justify-between gap-2 pb-2.5 border-b border-[var(--theme-border)] text-[12px]">
+                    <span className="text-[var(--theme-muted)] truncate">
+                      {searchResultCount === 0 ? (
+                        <>No items matched “{searchQuery.trim()}”</>
+                      ) : (
+                        <>
+                          Showing <strong className="text-[var(--theme-ink)] tabular-nums">{searchResultCount}</strong>{' '}
+                          {searchResultCount === 1 ? 'result' : 'results'} for “{searchQuery.trim()}”
+                        </>
+                      )}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSearchQuery('');
+                        setSearchOpen(false);
+                      }}
+                      className="text-[11.5px] font-semibold text-[var(--theme-primary)] hover:underline cursor-pointer shrink-0"
+                    >
+                      Clear
+                    </button>
+                  </div>
+                )}
+
+                {visibleCategories.length === 0 && normalizedSearch ? (
+                  <div className="py-14 text-center space-y-1.5">
+                    <Search className="w-6 h-6 text-[var(--theme-subtle)] mx-auto" />
+                    <p className="font-display text-[15px] font-bold text-[var(--theme-ink)]">
+                      No matching products
+                    </p>
+                    <p className="text-[12px] text-[var(--theme-subtle)]">
+                      Try another keyword or clear search to browse all items.
+                    </p>
+                  </div>
+                ) : null}
+
+                {visibleCategories.map((category, categoryIndex) => (
               <div
                 key={category.id}
                 ref={(el) => {
@@ -569,7 +913,7 @@ export default function App() {
                 </div>
 
                 {/* Responsive Product Grid */}
-                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-3.5 gap-y-5">
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-3 xl:grid-cols-4 gap-x-3.5 gap-y-5">
                   {category.items.map((item, itemIndex) => {
                     const inBagCount = itemCountsById[item.id] ?? 0;
                     const variants = item.variants ?? [];
@@ -616,13 +960,13 @@ export default function App() {
                         <div className="relative w-full mb-2">
                           <div className={isSoldOut ? 'opacity-55 grayscale-[30%]' : ''}>
                             {item.imageUrl ? (
-                              <div className="w-full aspect-square rounded-2xl bg-[var(--theme-card)] overflow-hidden">
+                              <div className="w-full aspect-square rounded-2xl bg-[var(--theme-card)] border border-[var(--theme-border)] group-hover:border-[var(--theme-border-strong)] group-hover:shadow-[0_6px_18px_rgba(24,28,25,0.06)] transition-all duration-300 overflow-hidden">
                                 <img
                                   src={item.imageUrl}
                                   alt={item.title}
                                   loading={categoryIndex === 0 && itemIndex < 4 ? 'eager' : 'lazy'}
                                   decoding="async"
-                                  className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
+                                  className="w-full h-full object-cover group-hover:scale-[1.07] transition-transform duration-300 ease-out will-change-transform motion-reduce:transform-none"
                                 />
                               </div>
                             ) : (
@@ -693,34 +1037,62 @@ export default function App() {
                 </div>
               </div>
               ))}
-            </div>
+              </div>
+            </section>
           </div>
-        </section>
+
+          {/* Desktop Docked Order Form (Compact Ticket-Matched Width, Always Crisp White on Right) */}
+          <div className="hidden lg:flex lg:flex-col w-[340px] xl:w-[360px] shrink-0 border-l border-[var(--theme-border)] bg-white min-h-0">
+            <CartDrawer
+              variant="panel"
+              items={cartItems}
+              storeInfo={storeInfo}
+              itemsById={itemsById}
+              appliedPromoCode={appliedPromoCode}
+              showFirstAddInfo={showFirstAddInfo}
+              onDismissFirstAddInfo={() => setShowFirstAddInfo(false)}
+              onUpdateQty={updateCartItemQty}
+              onApplyPromo={setAppliedPromoCode}
+              onClearBag={() => setCartItems([])}
+              onOrderPlaced={handleOrderPlaced}
+              onClose={() => {}}
+            />
+          </div>
+        </div>
       </main>
 
       {/* ============================================================
-          STICKY FLOATING CART BAR (BOTTOM)
+          STICKY FLOATING BOTTOM BAR (MOBILE / TABLET ONLY)
          ============================================================ */}
-      {totalBagCount > 0 && (
-        <div className="fixed bottom-[max(14px,env(safe-area-inset-bottom))] inset-x-3.5 md:inset-x-auto md:left-1/2 md:-translate-x-1/2 md:w-[440px] z-30">
+      <div className="lg:hidden fixed bottom-[max(14px,env(safe-area-inset-bottom))] inset-x-3.5 md:inset-x-auto md:left-1/2 md:-translate-x-1/2 md:w-[440px] z-30">
+        {totalBagCount > 0 ? (
           <div className="rounded-2xl overflow-hidden shadow-[0_12px_30px_var(--theme-shadow)] border border-white/15">
             {remainingForFreePostage !== null && (
-              <div className="bg-[var(--theme-tint)] px-3.5 py-1.5 border-b border-[var(--theme-border-strong)]">
-                <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-[var(--theme-primary)]">
-                  <span className="flex items-center gap-1.5 truncate">
-                    <Truck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                    {remainingForFreePostage > 0
-                      ? `Add ${currency} ${remainingForFreePostage.toFixed(2)} more for free postage`
-                      : 'Free postage unlocked!'}
-                  </span>
-                  <span className="tabular-nums shrink-0">{freePostageProgress}%</span>
-                </div>
-                <div className="mt-1 h-1 w-full rounded-full bg-white/80 overflow-hidden">
-                  <div
-                    className="h-full rounded-full bg-[var(--theme-primary)] transition-all duration-300"
-                    style={{ width: `${freePostageProgress}%` }}
-                  />
-                </div>
+              <div
+                className={`px-3.5 py-1.5 border-b flex items-center gap-2 transition-colors ${
+                  remainingForFreePostage <= 0
+                    ? 'bg-emerald-50 border-emerald-200/80 text-emerald-800'
+                    : 'bg-[var(--theme-page)] border-[var(--theme-border)] text-[var(--theme-ink)]'
+                }`}
+              >
+                {remainingForFreePostage <= 0 ? (
+                  <Check className="w-3.5 h-3.5 text-emerald-600 stroke-[2.6] shrink-0" aria-hidden="true" />
+                ) : (
+                  <Truck className="w-3.5 h-3.5 text-[var(--theme-primary)] shrink-0" aria-hidden="true" />
+                )}
+                <span className="text-[11.5px] leading-snug truncate">
+                  {remainingForFreePostage <= 0 ? (
+                    <span className="font-semibold">Free postage unlocked</span>
+                  ) : (
+                    <>
+                      Add{' '}
+                      <span className="font-bold text-[var(--theme-primary)] tabular-nums">
+                        {currency} {remainingForFreePostage.toFixed(2)}
+                      </span>{' '}
+                      more for free postage
+                    </>
+                  )}
+                </span>
               </div>
             )}
 
@@ -773,8 +1145,34 @@ export default function App() {
               </div>
             </button>
           </div>
-        </div>
-      )}
+        ) : (
+          <button
+            type="button"
+            aria-label="Open order form for fulfillment and payment info"
+            onClick={() => setIsCartOpen(true)}
+            className="w-full h-13 px-3.5 rounded-2xl bg-[var(--theme-page)]/95 backdrop-blur-sm hover:bg-white border border-[var(--theme-border-strong)] shadow-[0_10px_28px_rgba(24,28,25,0.10)] flex items-center justify-between gap-3 active:scale-[0.99] transition-all cursor-pointer"
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="w-8 h-8 rounded-xl bg-[var(--theme-tint)] text-[var(--theme-primary)] flex items-center justify-center shrink-0">
+                <ShoppingBag className="w-4 h-4 stroke-[2.1]" aria-hidden="true" />
+              </span>
+              <div className="flex flex-col items-start leading-tight min-w-0">
+                <span className="text-[12.5px] font-semibold text-[var(--theme-ink)] truncate max-w-full">
+                  {emptyBarFulfillmentSummary}
+                </span>
+                <span className="text-[11px] text-[var(--theme-subtle)] truncate max-w-full">
+                  DuitNow QR · Bank Transfer
+                </span>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1 text-[12px] font-semibold text-[var(--theme-primary)] shrink-0 whitespace-nowrap">
+              <span>Order Info</span>
+              <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
+            </div>
+          </button>
+        )}
+      </div>
 
       {/* ============================================================
           MODALS: PRODUCT CUSTOMIZER, ORDER BAG
@@ -791,15 +1189,30 @@ export default function App() {
       )}
 
       {isCartOpen && (
-        <CartDrawer
-          items={cartItems}
+        <div className="lg:hidden">
+          <CartDrawer
+            variant="modal"
+            items={cartItems}
+            storeInfo={storeInfo}
+            itemsById={itemsById}
+            appliedPromoCode={appliedPromoCode}
+            showFirstAddInfo={showFirstAddInfo}
+            onDismissFirstAddInfo={() => setShowFirstAddInfo(false)}
+            onUpdateQty={updateCartItemQty}
+            onApplyPromo={setAppliedPromoCode}
+            onClearBag={() => setCartItems([])}
+            onOrderPlaced={handleOrderPlaced}
+            onClose={() => setIsCartOpen(false)}
+          />
+        </div>
+      )}
+
+      {isTrackerOpen && (
+        <OrderTrackerModal
+          initialRef={recentOrderRef}
           storeInfo={storeInfo}
-          itemsById={itemsById}
-          appliedPromoCode={appliedPromoCode}
-          onUpdateQty={updateCartItemQty}
-          onApplyPromo={setAppliedPromoCode}
-          onClearBag={() => setCartItems([])}
-          onClose={() => setIsCartOpen(false)}
+          onOrderFound={(tracked) => saveRecentOrderRef(tracked.queueNumber)}
+          onClose={() => setIsTrackerOpen(false)}
         />
       )}
     </div>

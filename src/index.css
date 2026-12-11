@@ -10,8 +10,8 @@
   --theme-page: #FFFFFF;
   --theme-rail: #F8F9FA;
   --theme-rail-hover: #F1F2F4;
-  --theme-card: #F4F4F5;
-  --theme-card-hover: #ECECEE;
+  --theme-card: #FFFFFF;
+  --theme-card-hover: #FAFAFA;
   --theme-tint: #ECFDF5;
   --theme-tint-hover: #D1FAE5;
   --theme-border: #E4E4E7;
@@ -32,8 +32,8 @@
   --theme-page: #FFFFFF;
   --theme-rail: #F4F5F3;
   --theme-rail-hover: #EAECE8;
-  --theme-card: #F4F5F3;
-  --theme-card-hover: #EBF2EE;
+  --theme-card: #FFFFFF;
+  --theme-card-hover: #FAFAFA;
   --theme-tint: #E7F2EC;
   --theme-tint-hover: #D5E9DE;
   --theme-border: #E6E9E5;
@@ -54,8 +54,8 @@
   --theme-page: #FFFFFF;
   --theme-rail: #F3F6FA;
   --theme-rail-hover: #E7EEF7;
-  --theme-card: #F3F6FA;
-  --theme-card-hover: #E8F0FA;
+  --theme-card: #FFFFFF;
+  --theme-card-hover: #FAFAFA;
   --theme-tint: #E6EFFB;
   --theme-tint-hover: #D2E2F7;
   --theme-border: #E3E9F2;
@@ -73,11 +73,11 @@
 }
 
 [data-theme="terracotta"] {
-  --theme-page: #FFFCF8;
+  --theme-page: #FFFFFF;
   --theme-rail: #F7F1EB;
   --theme-rail-hover: #EFE6DD;
-  --theme-card: #F7F1EB;
-  --theme-card-hover: #F3E7DC;
+  --theme-card: #FFFFFF;
+  --theme-card-hover: #FAFAFA;
   --theme-tint: #F6E6DA;
   --theme-tint-hover: #EED5C3;
   --theme-border: #EBE2D9;
@@ -95,11 +95,11 @@
 }
 
 [data-theme="sakura"] {
-  --theme-page: #FFFDFE;
+  --theme-page: #FFFFFF;
   --theme-rail: #FAF3F5;
   --theme-rail-hover: #F4E6EB;
-  --theme-card: #FAF3F5;
-  --theme-card-hover: #F7E8ED;
+  --theme-card: #FFFFFF;
+  --theme-card-hover: #FAFAFA;
   --theme-tint: #F8E4EC;
   --theme-tint-hover: #F0D1DD;
   --theme-border: #F0E2E7;
@@ -117,11 +117,11 @@
 }
 
 [data-theme="honey"] {
-  --theme-page: #FFFDF7;
+  --theme-page: #FFFFFF;
   --theme-rail: #F7F3E7;
   --theme-rail-hover: #EFE8D5;
-  --theme-card: #F7F3E7;
-  --theme-card-hover: #F4EBD4;
+  --theme-card: #FFFFFF;
+  --theme-card-hover: #FAFAFA;
   --theme-tint: #F6E9C8;
   --theme-tint-hover: #EDD9A8;
   --theme-border: #ECE5D3;
@@ -139,11 +139,11 @@
 }
 
 [data-theme="taro"] {
-  --theme-page: #FDFCFF;
+  --theme-page: #FFFFFF;
   --theme-rail: #F5F3FA;
   --theme-rail-hover: #ECE7F5;
-  --theme-card: #F5F3FA;
-  --theme-card-hover: #EFE9F8;
+  --theme-card: #FFFFFF;
+  --theme-card-hover: #FAFAFA;
   --theme-tint: #EDE5F9;
   --theme-tint-hover: #DDD0F3;
   --theme-border: #E7E3F0;
@@ -161,11 +161,11 @@
 }
 
 [data-theme="ocean"] {
-  --theme-page: #FCFFFE;
+  --theme-page: #FFFFFF;
   --theme-rail: #F1F7F7;
   --theme-rail-hover: #E4F0F0;
-  --theme-card: #F1F7F7;
-  --theme-card-hover: #E5F2F1;
+  --theme-card: #FFFFFF;
+  --theme-card-hover: #FAFAFA;
   --theme-tint: #E0F2F0;
   --theme-tint-hover: #C9E6E3;
   --theme-border: #E0ECEB;
@@ -186,8 +186,8 @@
   --theme-page: #FFFFFF;
   --theme-rail: #FAFAFA;
   --theme-rail-hover: #F2F2F2;
-  --theme-card: #F8F8F8;
-  --theme-card-hover: #F1F1F1;
+  --theme-card: #FFFFFF;
+  --theme-card-hover: #FAFAFA;
   --theme-tint: #F4F4F4;
   --theme-tint-hover: #EAEAEA;
   --theme-border: #EEEEEE;
@@ -202,6 +202,57 @@
   --theme-muted: #666666;
   --theme-subtle: #8C8C8C;
   --theme-shadow: rgba(17, 17, 17, 0.22);
+}
+
+/* Curated Soft Background Canvases (Product Cards Always Stay Pure White) */
+[data-bg="white"] {
+  --theme-page: #FFFFFF;
+  --theme-card: #FFFFFF;
+  --theme-card-hover: #FAFAFA;
+}
+
+[data-bg="cream"] {
+  --theme-page: #FAF7F2;
+  --theme-rail: #F3EEE6;
+  --theme-rail-hover: #EAE3D7;
+  --theme-border: #EAE2D6;
+  --theme-border-strong: #DCD2C3;
+  --theme-divider: #E3DACD;
+  --theme-card: #FFFFFF;
+  --theme-card-hover: #FFFEFC;
+}
+
+[data-bg="stone"] {
+  --theme-page: #F5F6F8;
+  --theme-rail: #ECEEF2;
+  --theme-rail-hover: #E2E5EC;
+  --theme-border: #E2E5EC;
+  --theme-border-strong: #CFD5E0;
+  --theme-divider: #DCE0E8;
+  --theme-card: #FFFFFF;
+  --theme-card-hover: #FCFDFF;
+}
+
+[data-bg="sage"] {
+  --theme-page: #F4F7F4;
+  --theme-rail: #EAF0EA;
+  --theme-rail-hover: #DFE8DF;
+  --theme-border: #DFE7DF;
+  --theme-border-strong: #CCD9CC;
+  --theme-divider: #D6E1D6;
+  --theme-card: #FFFFFF;
+  --theme-card-hover: #FCFEFC;
+}
+
+[data-bg="blush"] {
+  --theme-page: #FBF5F7;
+  --theme-rail: #F4E9ED;
+  --theme-rail-hover: #ECDEE3;
+  --theme-border: #EDE0E4;
+  --theme-border-strong: #DFCBD2;
+  --theme-divider: #E6D6DC;
+  --theme-card: #FFFFFF;
+  --theme-card-hover: #FFFCFD;
 }
 
 @layer base {

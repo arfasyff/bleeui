@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   BarChart3,
   Calculator,
@@ -32,6 +32,9 @@ export default function AdminApp() {
   const [store, setStore] = useState<StoreInfo | null>(null);
   const [activeTab, setActiveTab] = useState<TabId>('pos');
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [activeOrderCount, setActiveOrderCount] = useState(0);
+  const [needsAttentionCount, setNeedsAttentionCount] = useState(0);
+  const [togglingOpen, setTogglingOpen] = useState(false);
 
   useEffect(() => {
     Promise.all([adminApi.getAuthStatus(), adminApi.getStoreInfo().catch(() => null)])
@@ -58,6 +61,46 @@ export default function AdminApp() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
+
+  const refreshLiveOrderBadge = useCallback(async () => {
+    try {
+      const list = await adminApi.getOrders();
+      const active = list.filter((o) => o.status !== 'completed' && o.status !== 'cancelled');
+      const attention = active.filter(
+        (o) => o.status === 'pending' || o.paymentStatus === 'pending_verification'
+      );
+      setActiveOrderCount(active.length);
+      setNeedsAttentionCount(attention.length);
+    } catch {
+      // Keep last known count if network momentarily fails
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!user) return;
+    refreshLiveOrderBadge();
+    const timer = window.setInterval(refreshLiveOrderBadge, 15000);
+    const onChanged = () => refreshLiveOrderBadge();
+    window.addEventListener('bleemy:orders-changed', onChanged);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('bleemy:orders-changed', onChanged);
+    };
+  }, [user, refreshLiveOrderBadge]);
+
+  const handleToggleStoreOpen = async () => {
+    if (!store || togglingOpen) return;
+    const nextOpen = !store.isOpen;
+    setTogglingOpen(true);
+    setStore((prev) => (prev ? { ...prev, isOpen: nextOpen } : prev));
+    try {
+      await adminApi.updateSettings({ isOpen: nextOpen });
+    } catch {
+      setStore((prev) => (prev ? { ...prev, isOpen: !nextOpen } : prev));
+    } finally {
+      setTogglingOpen(false);
+    }
+  };
 
   const handleLogout = async () => {
     setDrawerOpen(false);
@@ -109,32 +152,70 @@ export default function AdminApp() {
     setDrawerOpen(false);
   };
 
+  const isFullWorkspace = activeTab === 'pos' || activeTab === 'orders';
+
   return (
-    <div className="min-h-dvh bg-[#F4F4F5] font-sans antialiased text-[#18181B]">
+    <div
+      className={`${
+        isFullWorkspace ? 'h-dvh overflow-hidden flex flex-col' : 'min-h-dvh'
+      } bg-[#F4F4F5] font-sans antialiased text-[#18181B]`}
+    >
       {/* Slim Top Header: Hamburger Drawer + Primary [ POS | Orders ] Switcher */}
-      <header className="sticky top-0 z-30 bg-white border-b border-[#E4E4E7]">
+      <header className="sticky top-0 z-30 shrink-0 bg-white border-b border-[#E4E4E7]">
         <div className="max-w-6xl mx-auto px-3 sm:px-4 h-[52px] flex items-center justify-between gap-2">
-          {/* Left: Hamburger + Store Name */}
+          {/* Left: Hamburger + Store Name + 1-Tap Quick Open/Closed */}
           <div className="flex items-center gap-2 min-w-0">
             <button
               type="button"
               aria-label="Open menu drawer"
               onClick={() => setDrawerOpen(true)}
-              className="w-9 h-9 rounded-xl hover:bg-[#F4F4F5] flex items-center justify-center text-[#18181B] shrink-0 cursor-pointer"
+              className="w-8 h-8 rounded-lg hover:bg-[#F4F4F5] flex items-center justify-center text-[#18181B] shrink-0 cursor-pointer"
             >
-              <Menu className="w-5 h-5" />
+              <Menu className="w-4.5 h-4.5" />
             </button>
-            <span className="font-display text-[16px] sm:text-[17px] font-extrabold tracking-tight text-[#18181B] truncate">
+            <span className="font-display text-[15.5px] sm:text-[16.5px] font-extrabold tracking-tight text-[#18181B] truncate">
               {store?.name || 'Blee.my'}
             </span>
+            {store && (
+              <button
+                type="button"
+                disabled={!canManage || togglingOpen}
+                onClick={handleToggleStoreOpen}
+                title={
+                  canManage
+                    ? store.isOpen
+                      ? 'Store is Open — click to pause orders'
+                      : 'Store is Closed — click to accept orders'
+                    : store.isOpen
+                    ? 'Store is Open'
+                    : 'Store is Closed'
+                }
+                aria-label={store.isOpen ? 'Store open, toggle closed' : 'Store closed, toggle open'}
+                className={`h-6.5 px-2 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1.5 transition-colors shrink-0 ${
+                  canManage ? 'cursor-pointer' : 'cursor-default'
+                } ${
+                  store.isOpen
+                    ? 'bg-emerald-50/70 border-emerald-200/80 text-emerald-800 hover:bg-emerald-50'
+                    : 'bg-[#F4F4F5] border-[#E4E4E7] text-[#52525B] hover:bg-[#E4E4E7]'
+                }`}
+              >
+                <span
+                  className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                    store.isOpen ? 'bg-emerald-500 animate-pulse' : 'bg-[#A1A1AA]'
+                  }`}
+                  aria-hidden="true"
+                />
+                <span className="hidden sm:inline">{store.isOpen ? 'Open' : 'Closed'}</span>
+              </button>
+            )}
           </div>
 
           {/* Center/Right: 1-Tap Primary [ POS | Orders ] Segmented Switcher */}
-          <div className="flex items-center gap-1 p-1 rounded-xl bg-[#F4F4F5] shrink-0">
+          <div className="flex items-center gap-0.5 p-0.5 rounded-lg bg-[#F4F4F5] shrink-0">
             <button
               type="button"
               onClick={() => selectTab('pos')}
-              className={`h-8 px-3.5 rounded-lg text-[12.5px] font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+              className={`h-7.5 px-3 rounded-md text-[12px] font-bold flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
                 activeTab === 'pos'
                   ? 'bg-[#18181B] text-white shadow-xs'
                   : 'text-[#52525B] hover:text-[#18181B]'
@@ -146,7 +227,7 @@ export default function AdminApp() {
             <button
               type="button"
               onClick={() => selectTab('orders')}
-              className={`h-8 px-3.5 rounded-lg text-[12.5px] font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+              className={`h-7.5 px-3 rounded-md text-[12px] font-bold flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
                 activeTab === 'orders'
                   ? 'bg-[#18181B] text-white shadow-xs'
                   : 'text-[#52525B] hover:text-[#18181B]'
@@ -154,6 +235,21 @@ export default function AdminApp() {
             >
               <ClipboardList className="w-3.5 h-3.5" />
               <span>Orders</span>
+              {activeOrderCount > 0 && (
+                <span
+                  className={`inline-flex items-center gap-1 text-[11px] font-bold tabular-nums ${
+                    activeTab === 'orders' ? 'text-white/85' : 'text-[#18181B]'
+                  }`}
+                >
+                  {needsAttentionCount > 0 && (
+                    <span
+                      className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span>{activeOrderCount}</span>
+                </span>
+              )}
             </button>
           </div>
 
@@ -166,7 +262,7 @@ export default function AdminApp() {
                   key={item.id}
                   type="button"
                   onClick={() => selectTab(item.id)}
-                  className={`h-8 px-2.5 rounded-lg text-[12px] font-semibold flex items-center gap-1.5 transition-colors cursor-pointer ${
+                  className={`h-7.5 px-2.5 rounded-lg text-[12px] font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
                     activeTab === item.id
                       ? 'bg-[#ECFDF5] text-[#18181B]'
                       : 'text-[#52525B] hover:bg-[#F4F4F5] hover:text-[#18181B]'
@@ -180,11 +276,13 @@ export default function AdminApp() {
         </div>
       </header>
 
-      {/* Main Content — Tighter padding on POS for maximum mobile canvas */}
+      {/* Main Content — Full-height workspace constrained to max-w-6xl on desktop */}
       <main
-        className={`max-w-6xl mx-auto ${
-          activeTab === 'pos' ? 'p-2 sm:p-4' : 'px-3.5 sm:px-4 py-4 sm:py-6'
-        }`}
+        className={
+          isFullWorkspace
+            ? 'flex-1 min-h-0 w-full max-w-6xl mx-auto overflow-hidden min-[1152px]:border-x min-[1152px]:border-[#E4E4E7]'
+            : 'max-w-6xl mx-auto px-3.5 sm:px-4 py-4 sm:py-6'
+        }
       >
         {activeTab === 'pos' && <PosTab currency={currency} storeName={store?.name} />}
         {activeTab === 'orders' && (
@@ -249,14 +347,21 @@ export default function AdminApp() {
                 <button
                   type="button"
                   onClick={() => selectTab('orders')}
-                  className={`w-full h-10 px-3 rounded-xl text-[13px] font-semibold flex items-center gap-2.5 cursor-pointer ${
+                  className={`w-full h-10 px-3 rounded-xl text-[13px] font-semibold flex items-center justify-between gap-2.5 cursor-pointer ${
                     activeTab === 'orders'
                       ? 'bg-[#ECFDF5] text-[#18181B]'
                       : 'text-[#18181B] hover:bg-[#F4F4F5]'
                   }`}
                 >
-                  <ClipboardList className="w-4 h-4" />
-                  Orders Queue
+                  <span className="flex items-center gap-2.5">
+                    <ClipboardList className="w-4 h-4" />
+                    Orders Queue
+                  </span>
+                  {activeOrderCount > 0 && (
+                    <span className="text-[11.5px] font-bold text-[#52525B] tabular-nums">
+                      {activeOrderCount}
+                    </span>
+                  )}
                 </button>
               </div>
 
