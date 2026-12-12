@@ -87,7 +87,7 @@ export const StoreHero: React.FC<StoreHeroProps> = ({
   return (
     <header aria-label={`${storeName} store profile`} className="pb-3.5">
       {/* Full-Width Cover Photo Banner */}
-      <div className="relative w-full h-[136px] sm:h-[180px] overflow-hidden border-b border-[var(--theme-border)] bg-[var(--theme-rail)]">
+      <div className="relative w-full h-[136px] sm:h-[220px] md:h-[260px] lg:h-[300px] overflow-hidden border-b border-[var(--theme-border)] bg-[var(--theme-rail)]">
         {coverUrl ? (
           <>
             <img

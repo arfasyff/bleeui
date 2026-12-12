@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, CheckCircle2, ChevronRight, Link2, Plus, Search, ShoppingBag, Truck, X } from 'lucide-react';
+import { Check, CheckCircle2, ChevronRight, Copy, Link2, Plus, Search, ShoppingBag, Truck, X } from 'lucide-react';
 import {
   CategoryIcon,
   ProductIllustration,
@@ -335,6 +335,43 @@ export default function App() {
     }, 2400);
   };
 
+  const [copiedUrl, setCopiedUrl] = useState(false);
+
+  const storeDisplayUrl = useMemo(() => {
+    const host = typeof window !== 'undefined' ? window.location.host : '';
+    const isRealDomain =
+      Boolean(host) &&
+      !host.includes('localhost') &&
+      !host.includes('127.0.0.1') &&
+      !host.endsWith('.run.app') &&
+      host !== 'blee.my' &&
+      host !== 'www.blee.my';
+    return isRealDomain ? host : `${storeInfo?.slug?.trim() || 'atelier-kl'}.blee.my`;
+  }, [storeInfo?.slug]);
+
+  const handleCopyStoreUrl = async () => {
+    const fullUrl = `https://${storeDisplayUrl}`;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(fullUrl);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = fullUrl;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      }
+      setCopiedUrl(true);
+      showToast(`${storeDisplayUrl} copied!`);
+      window.setTimeout(() => setCopiedUrl(false), 2000);
+    } catch {
+      showToast(storeDisplayUrl);
+    }
+  };
+
   const handleShareStore = async () => {
     const shareUrl = `${window.location.origin}${window.location.pathname}`;
     const title = storeInfo?.name || 'Store';
@@ -635,6 +672,72 @@ export default function App() {
       )}
 
       {/* ============================================================
+          TOP STOREFRONT HEADER (ABOVE COVER IMAGE)
+         ============================================================ */}
+      <header className="shrink-0 z-30 bg-[var(--theme-page)]/95 backdrop-blur-md border-b border-[var(--theme-border)] transition-colors duration-200">
+        <div className="max-w-[1380px] mx-auto w-full h-13 sm:h-14 px-3.5 md:px-7 md:border-x md:border-[var(--theme-border)] flex items-center justify-between gap-6">
+          {/* Store Site URL + Copy Icon */}
+          <div className="flex items-center gap-1 min-w-0">
+            <button
+              type="button"
+              onClick={() => {
+                if (normalizedSearch) setSearchQuery('');
+                setSearchOpen(false);
+                productFeedRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              className="font-display text-[15.5px] sm:text-[16.5px] tracking-[-0.02em] hover:opacity-80 transition-opacity whitespace-nowrap cursor-pointer truncate max-w-[52vw] sm:max-w-[300px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--theme-primary)] rounded-sm"
+            >
+              {(() => {
+                const dotIdx = storeDisplayUrl.indexOf('.');
+                if (dotIdx > 0) {
+                  return (
+                    <>
+                      <span className="font-extrabold text-[var(--theme-ink)]">
+                        {storeDisplayUrl.slice(0, dotIdx)}
+                      </span>
+                      <span className="font-bold text-[var(--theme-muted)]">
+                        {storeDisplayUrl.slice(dotIdx)}
+                      </span>
+                    </>
+                  );
+                }
+                return (
+                  <span className="font-extrabold text-[var(--theme-ink)]">
+                    {storeDisplayUrl}
+                  </span>
+                );
+              })()}
+            </button>
+            <button
+              type="button"
+              onClick={handleCopyStoreUrl}
+              aria-label={`Copy ${storeDisplayUrl}`}
+              title={copiedUrl ? 'Copied!' : `Copy ${storeDisplayUrl}`}
+              className="w-7 h-7 rounded-md hover:bg-[var(--theme-rail)] text-[var(--theme-subtle)] hover:text-[var(--theme-ink)] inline-flex items-center justify-center shrink-0 transition-colors active:scale-95 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--theme-primary)]"
+            >
+              {copiedUrl ? (
+                <Check className="w-3.5 h-3.5 text-emerald-600 stroke-[2.5]" aria-hidden="true" />
+              ) : (
+                <Copy className="w-3.5 h-3.5 stroke-[2.1]" aria-hidden="true" />
+              )}
+            </button>
+          </div>
+
+          {/* Primary Action */}
+          <div className="flex items-center shrink-0">
+            <button
+              type="button"
+              onClick={() => setIsTrackerOpen(true)}
+              aria-label={recentOrderRef ? `Track order #${recentOrderRef}` : 'Track order'}
+              className="h-9 px-4 rounded-lg bg-[var(--theme-primary)] hover:bg-[var(--theme-primary-hover)] text-white text-[12.5px] font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer tabular-nums active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--theme-primary)]"
+            >
+              {recentOrderRef ? `Track #${recentOrderRef}` : 'Track Order'}
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* ============================================================
           MAIN STOREFRONT CONTENT (PROFILE + CATALOG LEFT | ORDER FORM RIGHT)
          ============================================================ */}
       <main className="flex-1 flex flex-col min-h-0 bg-[var(--theme-page)] overflow-hidden transition-colors duration-200">
@@ -653,7 +756,6 @@ export default function App() {
                   onSelectCategory={handleCategoryClick}
                   socialLinks={topBarSocialLinks}
                   recentOrderRef={recentOrderRef}
-                  onOpenTracker={() => setIsTrackerOpen(true)}
                   onShareStore={handleShareStore}
                   onInstalled={() => showToast(`${storeInfo?.name || 'Store'} app installed!`)}
                 />

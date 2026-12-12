@@ -1,3 +1,4 @@
+import { previewFetch } from './previewMockApi';
 import { getTenantHeaders } from './tenantContext';
 import type {
   MenuCategory,
@@ -24,7 +25,7 @@ export interface StorefrontPayload {
 }
 
 export async function fetchStorefront(): Promise<StorefrontPayload> {
-  const res = await fetch('/api/storefront', { headers: getTenantHeaders() });
+  const res = await previewFetch('/api/storefront', { headers: getTenantHeaders() });
   if (!res.ok) {
     throw new Error(`Failed to load storefront (${res.status})`);
   }
@@ -35,7 +36,7 @@ export async function validateVoucherApi(
   code: string,
   subtotalSen: number
 ): Promise<{ valid: boolean; voucher?: Voucher; error?: string }> {
-  const res = await fetch('/api/vouchers/validate', {
+  const res = await previewFetch('/api/vouchers/validate', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...getTenantHeaders() },
     body: JSON.stringify({ code, subtotalSen }),
@@ -71,7 +72,7 @@ export async function validateVoucherApi(
 export async function geocodeAddressApi(
   query: string
 ): Promise<Array<{ address: string; lat: string; lng: string }>> {
-  const res = await fetch(`/api/delivery/geocode?q=${encodeURIComponent(query)}`, {
+  const res = await previewFetch(`/api/delivery/geocode?q=${encodeURIComponent(query)}`, {
     headers: getTenantHeaders(),
   });
   if (!res.ok) return [];
@@ -93,7 +94,7 @@ export async function getDeliveryQuoteApi(payload: {
   currency: string;
   expiresAt: string;
 }> {
-  const res = await fetch('/api/delivery/quote', {
+  const res = await previewFetch('/api/delivery/quote', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...getTenantHeaders() },
     body: JSON.stringify(payload),
@@ -140,7 +141,7 @@ export async function createOrderApi(payload: {
   customerPhone?: string;
   tableOrPickup?: string;
 }): Promise<PlacedOrder> {
-  const res = await fetch('/api/orders', {
+  const res = await previewFetch('/api/orders', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...getTenantHeaders() },
     body: JSON.stringify(payload),
@@ -158,7 +159,7 @@ export async function uploadPaymentProofApi(
 ): Promise<{ paymentStatus: 'pending_verification'; paymentProofUrl: string }> {
   const form = new FormData();
   form.append('file', file);
-  const res = await fetch(`/api/orders/${encodeURIComponent(orderId)}/payment-proof`, {
+  const res = await previewFetch(`/api/orders/${encodeURIComponent(orderId)}/payment-proof`, {
     method: 'POST',
     headers: getTenantHeaders(),
     body: form,
@@ -208,7 +209,7 @@ export interface TrackedOrder {
 }
 
 export async function fetchOrderStatusApi(refOrId: string): Promise<TrackedOrder> {
-  const res = await fetch(
+  const res = await previewFetch(
     `/api/orders/track?ref=${encodeURIComponent(refOrId.trim())}`,
     { headers: getTenantHeaders() }
   );
@@ -232,7 +233,7 @@ const productDetailCache = new Map<string, ProductDetailResponse>();
 export async function fetchProductDetail(productId: string): Promise<ProductDetailResponse> {
   const cached = productDetailCache.get(productId);
   if (cached) return cached;
-  const res = await fetch(`/api/products/${encodeURIComponent(productId)}`, {
+  const res = await previewFetch(`/api/products/${encodeURIComponent(productId)}`, {
     headers: getTenantHeaders(),
   });
   if (!res.ok) {

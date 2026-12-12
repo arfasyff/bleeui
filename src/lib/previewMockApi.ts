@@ -71,7 +71,49 @@ let settingsState: AdminSettings = {
   lalamoveServiceType: 'MOTORCYCLE',
   lalamoveApiKey: null,
   hasLalamoveSecret: false,
+  defaultAdminTab: 'pos',
+  partialPaymentEnabled: true,
 };
+
+interface PlatformAdminMock {
+  id: string;
+  email: string;
+  name: string;
+}
+
+interface PlatformStoreMock {
+  id: string;
+  slug: string;
+  name: string;
+  themeId: string;
+  currency: string;
+  isOpen: boolean;
+  productCount: number;
+  orderCount: number;
+  hasOwner: boolean;
+  createdAt: string;
+}
+
+let platformAdminState: PlatformAdminMock | null = {
+  id: 'plat-admin-1',
+  email: 'admin@blee.my',
+  name: 'Platform Admin',
+};
+
+let platformStoresState: PlatformStoreMock[] = [
+  {
+    id: settingsState.id,
+    slug: settingsState.slug,
+    name: settingsState.name,
+    themeId: settingsState.themeId,
+    currency: settingsState.currency,
+    isOpen: settingsState.isOpen,
+    productCount: 12,
+    orderCount: 3,
+    hasOwner: true,
+    createdAt: new Date(Date.now() - 10 * 86400 * 1000).toISOString(),
+  },
+];
 
 let modifierGroupsState: ModifierGroup[] = [
   {
@@ -809,30 +851,47 @@ async function handleMockApi(urlStr: string, init?: RequestInit): Promise<Respon
     });
     const subtotalSen = orderItems.reduce((s, it) => s + it.unitPriceSen * it.qty, 0);
     const discountSen = Number(body.discountSen ?? 0);
-    const totalSen = Math.max(0, subtotalSen - discountSen);
+    const deliveryFeeSen = Number(body.deliveryFeeSen ?? 0);
+    const totalSen = Math.max(0, subtotalSen - discountSen + deliveryFeeSen);
     const queueNumber = `P${queueCounter++}`;
+    const paymentStatus: PaymentStatus =
+      body.paymentStatus === 'unpaid' ||
+      body.paymentStatus === 'partial' ||
+      body.paymentStatus === 'pending_verification'
+        ? body.paymentStatus
+        : 'paid';
+    const paidSen =
+      typeof body.paidSen === 'number'
+        ? body.paidSen
+        : paymentStatus === 'paid'
+          ? totalSen
+          : 0;
     const newOrder: AdminOrder = {
       id: `ord-pos-${Date.now()}`,
       queueNumber,
       orderDate: todayStr(),
       status: (body.status as OrderStatus) ?? 'completed',
       paymentMethod: body.paymentMethod === 'duitnow_qr' ? 'duitnow_qr' : 'counter',
-      paymentStatus: body.paymentStatus === 'unpaid' ? 'unpaid' : 'paid',
+      paymentStatus,
+      paidSen,
       paymentProofUrl: null,
       customerName: typeof body.customerName === 'string' ? body.customerName : 'Walk-in Customer',
       customerPhone: typeof body.customerPhone === 'string' ? body.customerPhone : null,
       tableOrPickup: typeof body.tableOrPickup === 'string' ? body.tableOrPickup : 'POS Counter',
-      fulfillmentType: 'pickup',
-      channel: 'pos',
-      postageZone: null,
+      fulfillmentType:
+        body.fulfillmentType === 'delivery' || body.fulfillmentType === 'postage'
+          ? body.fulfillmentType
+          : 'pickup',
+      channel: body.channel === 'online' ? 'online' : 'pos',
+      postageZone: body.postageZone === 'east' ? 'east' : body.postageZone === 'west' ? 'west' : null,
       totalWeightGrams: 0,
       courierName: null,
       trackingNumber: null,
-      deliveryAddress: null,
-      deliveryNotes: null,
+      deliveryAddress: typeof body.deliveryAddress === 'string' ? body.deliveryAddress : null,
+      deliveryNotes: typeof body.deliveryNotes === 'string' ? body.deliveryNotes : null,
       deliveryLat: null,
       deliveryLng: null,
-      deliveryFeeSen: 0,
+      deliveryFeeSen,
       lalamoveOrderId: null,
       lalamoveStatus: null,
       lalamoveShareLink: null,
@@ -862,10 +921,18 @@ async function handleMockApi(urlStr: string, init?: RequestInit): Promise<Respon
   if (orderPaymentMatch && method === 'PATCH') {
     const id = decodeURIComponent(orderPaymentMatch[1]);
     const body = await parseJsonBody(init);
+    const nextStatus = body.paymentStatus as PaymentStatus;
+    const paidSen = typeof body.paidSen === 'number' ? body.paidSen : undefined;
     ordersState = ordersState.map((o) =>
-      o.id === id ? { ...o, paymentStatus: body.paymentStatus as PaymentStatus } : o
+      o.id === id
+        ? {
+            ...o,
+            paymentStatus: nextStatus,
+            paidSen: paidSen !== undefined ? paidSen : nextStatus === 'paid' ? o.totalSen : o.paidSen,
+          }
+        : o
     );
-    return jsonResponse({ ok: true });
+    return jsonResponse({ ok: true, paymentStatus: nextStatus, paidSen });
   }
 
   const orderShipMatch = path.match(/^\/api\/admin\/orders\/([^/]+)\/shipping$/);
@@ -1013,6 +1080,172 @@ async function handleMockApi(urlStr: string, init?: RequestInit): Promise<Respon
     return jsonResponse({ id, code }, 201);
   }
 
+  const modGroupAssignMatch = path.match(/^\/api\/admin\/modifiers\/groups\/([^/]+)\/assign-category$/);
+  if (modGroupAssignMatch && method === 'POST') {
+    const groupId = decodeURIComponent(modGroupAssignMatch[1]);
+    const body = await parseJsonBody(init);
+    const categoryId = String(body.categoryId ?? '');
+    let assignedCount = 0;
+    itemsState = itemsState.map((it) => {
+      if (it.categoryId !== categoryId) return it;
+      assignedCount += 1;
+      if (it.modifierGroupIds.includes(groupId)) return it;
+      return { ...it, modifierGroupIds: [...it.modifierGroupIds, groupId] };
+    });
+    return jsonResponse({ ok: true, assignedCount });
+  }
+
+  const modGroupOptionsMatch = path.match(/^\/api\/admin\/modifiers\/groups\/([^/]+)\/options$/);
+  if (modGroupOptionsMatch && method === 'POST') {
+    const groupId = decodeURIComponent(modGroupOptionsMatch[1]);
+    const body = await parseJsonBody(init);
+    const optId = `mo-${Date.now().toString(36)}`;
+    modifierGroupsState = modifierGroupsState.map((g) =>
+      g.id === groupId
+        ? {
+            ...g,
+            options: [
+              ...g.options,
+              {
+                id: optId,
+                label: String(body.label ?? 'Option'),
+                shortLabel: String(body.shortLabel ?? body.label ?? 'Option'),
+                priceDeltaSen: Number(body.priceDeltaSen ?? 0),
+                isDefault: Boolean(body.isDefault),
+              },
+            ],
+          }
+        : g
+    );
+    return jsonResponse({ id: optId }, 201);
+  }
+
+  const modGroupMatch = path.match(/^\/api\/admin\/modifiers\/groups\/([^/]+)$/);
+  if (modGroupMatch && method === 'PATCH') {
+    const id = decodeURIComponent(modGroupMatch[1]);
+    const body = await parseJsonBody(init);
+    modifierGroupsState = modifierGroupsState.map((g) => (g.id === id ? { ...g, ...body } : g));
+    return jsonResponse({ ok: true });
+  }
+  if (modGroupMatch && method === 'DELETE') {
+    const id = decodeURIComponent(modGroupMatch[1]);
+    modifierGroupsState = modifierGroupsState.filter((g) => g.id !== id);
+    return jsonResponse({ ok: true });
+  }
+
+  const modOptMatch = path.match(/^\/api\/admin\/modifiers\/options\/([^/]+)$/);
+  if (modOptMatch && method === 'PATCH') {
+    const optId = decodeURIComponent(modOptMatch[1]);
+    const body = await parseJsonBody(init);
+    modifierGroupsState = modifierGroupsState.map((g) => ({
+      ...g,
+      options: g.options.map((o) => (o.id === optId ? { ...o, ...body } : o)),
+    }));
+    return jsonResponse({ ok: true });
+  }
+  if (modOptMatch && method === 'DELETE') {
+    const optId = decodeURIComponent(modOptMatch[1]);
+    modifierGroupsState = modifierGroupsState.map((g) => ({
+      ...g,
+      options: g.options.filter((o) => o.id !== optId),
+    }));
+    return jsonResponse({ ok: true });
+  }
+
+  const itemGalDeleteMatch = path.match(/^\/api\/admin\/menu\/items\/([^/]+)\/images\/([^/]+)$/);
+  if (itemGalDeleteMatch && method === 'DELETE') {
+    const itemId = decodeURIComponent(itemGalDeleteMatch[1]);
+    const imageId = decodeURIComponent(itemGalDeleteMatch[2]);
+    itemsState = itemsState.map((it) =>
+      it.id === itemId
+        ? { ...it, images: (it.images ?? []).filter((img) => img.id !== imageId) }
+        : it
+    );
+    return jsonResponse({ ok: true });
+  }
+
+  // Delivery geocode / quote fallback
+  if (path === '/api/delivery/geocode' && method === 'GET') {
+    const q = (url.searchParams.get('q') ?? '').trim();
+    if (!q) return jsonResponse({ results: [] });
+    return jsonResponse({
+      results: [
+        { address: `${q}, Kuala Lumpur, Malaysia`, lat: '3.1390', lng: '101.6869' },
+      ],
+    });
+  }
+  if (path === '/api/delivery/quote' && method === 'POST') {
+    return jsonResponse({
+      quote: {
+        quotationId: `q-${Date.now()}`,
+        pickupStopId: 'stop-pickup-1',
+        dropoffStopId: 'stop-dropoff-1',
+        deliveryFeeSen: settingsState.selfDeliveryFeeSen || 800,
+        currency: settingsState.currency,
+        expiresAt: new Date(Date.now() + 15 * 60_000).toISOString(),
+      },
+    });
+  }
+
+  // Platform endpoints
+  if (path === '/api/platform/auth/status' && method === 'GET') {
+    return jsonResponse({ needsSetup: false, admin: platformAdminState });
+  }
+  if (path === '/api/platform/auth/login' && method === 'POST') {
+    const body = await parseJsonBody(init);
+    platformAdminState = {
+      id: 'plat-admin-1',
+      email: typeof body.email === 'string' && body.email ? body.email : 'admin@blee.my',
+      name: 'Platform Admin',
+    };
+    return jsonResponse({ admin: platformAdminState });
+  }
+  if (path === '/api/platform/auth/setup' && method === 'POST') {
+    const body = await parseJsonBody(init);
+    platformAdminState = {
+      id: 'plat-admin-1',
+      email: typeof body.email === 'string' && body.email ? body.email : 'admin@blee.my',
+      name: typeof body.name === 'string' && body.name ? body.name : 'Platform Admin',
+    };
+    return jsonResponse({ admin: platformAdminState });
+  }
+  if (path === '/api/platform/auth/logout' && method === 'POST') {
+    platformAdminState = null;
+    return jsonResponse({ ok: true });
+  }
+  if (path === '/api/platform/stores' && method === 'GET') {
+    return jsonResponse({ stores: platformStoresState });
+  }
+  if (path === '/api/platform/stores' && method === 'POST') {
+    const body = await parseJsonBody(init);
+    const created: PlatformStoreMock = {
+      id: `store-${Date.now().toString(36)}`,
+      slug: String(body.slug ?? `store-${Date.now().toString(36)}`),
+      name: String(body.name ?? 'New Store'),
+      themeId: String(body.themeId ?? 'obsidian'),
+      currency: String(body.currency ?? 'RM'),
+      isOpen: true,
+      productCount: 0,
+      orderCount: 0,
+      hasOwner: false,
+      createdAt: new Date().toISOString(),
+    };
+    platformStoresState = [created, ...platformStoresState];
+    return jsonResponse({ store: created }, 201);
+  }
+  const platformStoreMatch = path.match(/^\/api\/platform\/stores\/([^/]+)$/);
+  if (platformStoreMatch && method === 'PATCH') {
+    const id = decodeURIComponent(platformStoreMatch[1]);
+    const body = await parseJsonBody(init);
+    platformStoresState = platformStoresState.map((s) => (s.id === id ? { ...s, ...body } : s));
+    return jsonResponse({ ok: true });
+  }
+  if (platformStoreMatch && method === 'DELETE') {
+    const id = decodeURIComponent(platformStoreMatch[1]);
+    platformStoresState = platformStoresState.filter((s) => s.id !== id);
+    return jsonResponse({ ok: true });
+  }
+
   // Settings
   if (path === '/api/admin/settings' && method === 'GET') {
     return jsonResponse({ settings: settingsState });
@@ -1106,6 +1339,14 @@ async function handleMockApi(urlStr: string, init?: RequestInit): Promise<Respon
   return jsonResponse({ ok: true });
 }
 
+let useMockFallback: boolean | null = null;
+
+function isPreviewHost(): boolean {
+  if (typeof window === 'undefined') return false;
+  const host = window.location.hostname;
+  return host.endsWith('.run.app') && (host.startsWith('ais-dev-') || host.startsWith('ais-pre-'));
+}
+
 export async function previewFetch(
   input: RequestInfo | URL,
   init?: RequestInit
@@ -1121,8 +1362,31 @@ export async function previewFetch(
     rawUrl.startsWith('/api/') ||
     (typeof window !== 'undefined' && rawUrl.startsWith(`${window.location.origin}/api/`));
 
-  if (isLocalApi) {
+  if (!isLocalApi) {
+    return globalThis.fetch(input, init);
+  }
+
+  if (useMockFallback === true || isPreviewHost()) {
+    useMockFallback = true;
     return handleMockApi(rawUrl, init);
   }
-  return globalThis.fetch(input, init);
+
+  try {
+    const res = await globalThis.fetch(input, init);
+    const contentType = res.headers.get('content-type') || '';
+    const isBackendMissing =
+      res.status === 502 ||
+      res.status === 503 ||
+      res.status === 504 ||
+      (res.ok && contentType.includes('text/html'));
+
+    if (isBackendMissing) {
+      useMockFallback = true;
+      return handleMockApi(rawUrl, init);
+    }
+    return res;
+  } catch {
+    useMockFallback = true;
+    return handleMockApi(rawUrl, init);
+  }
 }

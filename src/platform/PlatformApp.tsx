@@ -15,6 +15,7 @@ import {
   User,
 } from 'lucide-react';
 import { LIGHT_THEMES } from '../data/themes';
+import { previewFetch } from '../lib/previewMockApi';
 
 interface PlatformAdmin {
   id: string;
@@ -45,7 +46,7 @@ function toSlug(input: string): string {
 }
 
 async function apiJson<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(path, {
+  const res = await previewFetch(path, {
     credentials: 'include',
     ...init,
     headers: {
