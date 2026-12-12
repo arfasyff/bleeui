@@ -1906,27 +1906,27 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   }
 
   // =========================================================================
-  // MOBILE / TABLET MULTI-STEP POPUP DRAWER
+  // RESPONSIVE ON-DEMAND ORDER DRAWER (Bottom Sheet on Mobile, Slide-Over on Desktop)
   // =========================================================================
   return (
     <div
-      className="fixed inset-0 z-50 bg-[#181C19]/35 backdrop-blur-[2px] flex flex-col justify-end md:justify-center md:items-center md:p-6"
+      className="fixed inset-0 z-50 bg-black/40 backdrop-blur-[2px] flex flex-col justify-end md:flex-row md:justify-end"
       onClick={handleCloseDrawer}
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="order-drawer-title"
-        className="bg-white pb-[env(safe-area-inset-bottom)] flex flex-col shadow-[0_24px_60px_rgba(24,28,25,0.16)] animate-sheet-up rounded-t-2xl md:rounded-2xl overflow-hidden w-full md:max-w-[390px] h-[85dvh] sm:h-[80dvh] md:h-[600px] max-h-[90dvh]"
+        className="bg-white text-[#18181B] pb-[env(safe-area-inset-bottom)] flex flex-col shadow-[0_24px_60px_rgba(0,0,0,0.22)] animate-sheet-up md:animate-drawer-left rounded-t-2xl md:rounded-none overflow-hidden w-full md:w-[420px] md:max-w-[92vw] h-[88dvh] sm:h-[84dvh] md:h-dvh border-l border-[#E4E4E7]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Subtle Mobile Drag Handle */}
-        <div className="pt-2 pb-1 md:hidden shrink-0 bg-[var(--theme-rail)]">
+        <div className="pt-2 pb-1 md:hidden shrink-0 bg-[#F7F7F8]">
           <div className="w-9 h-1 bg-[#D4D4D8] rounded-full mx-auto" aria-hidden="true" />
         </div>
 
         {/* Modal Header */}
-        <div className="px-3.5 h-11 flex items-center justify-between gap-2 border-b border-[var(--theme-border)] bg-[var(--theme-rail)] shrink-0">
+        <div className="px-4 h-12 flex items-center justify-between gap-2 border-b border-[#E4E4E7] bg-[#F7F7F8] shrink-0">
           <div className="flex items-center gap-1.5 min-w-0">
             {step !== 'bag' && !placedOrder && (
               <button

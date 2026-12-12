@@ -1,3 +1,5 @@
+import type { StorefrontConfig } from './storefrontConfig';
+
 export type CategoryId =
   | 'best-selling'
   | 'new-arrivals'
@@ -36,6 +38,7 @@ export interface StoreInfo {
   themeId: string;
   bgTheme?: BackgroundThemeId;
   heroStyle?: HeroStyle;
+  storefrontConfig?: Partial<StorefrontConfig> | null;
   heroImageUrl?: string | null;
   heroSubtitle?: string | null;
   liveNotice?: string | null;

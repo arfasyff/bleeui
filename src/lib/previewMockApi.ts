@@ -19,6 +19,33 @@ import type {
   ProductVariant,
 } from '../types/menu';
 import type { StorefrontPayload } from './api';
+import {
+  DEFAULT_STOREFRONT_CONFIG,
+  mergeStorefrontConfig,
+  type StorefrontConfig,
+} from '../types/storefrontConfig';
+
+const PREVIEW_STOREFRONT_CONFIG_KEY = 'bleemy_storefront_config_v1';
+
+function loadPersistedStorefrontConfig(): StorefrontConfig {
+  try {
+    if (typeof window === 'undefined') return DEFAULT_STOREFRONT_CONFIG;
+    const raw = window.localStorage.getItem(PREVIEW_STOREFRONT_CONFIG_KEY);
+    if (!raw) return DEFAULT_STOREFRONT_CONFIG;
+    return mergeStorefrontConfig(JSON.parse(raw) as Partial<StorefrontConfig>);
+  } catch {
+    return DEFAULT_STOREFRONT_CONFIG;
+  }
+}
+
+function savePersistedStorefrontConfig(config: StorefrontConfig): void {
+  try {
+    if (typeof window === 'undefined') return;
+    window.localStorage.setItem(PREVIEW_STOREFRONT_CONFIG_KEY, JSON.stringify(config));
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 const DEFAULT_USER: AdminUser = {
   id: 'usr-owner-1',
@@ -35,8 +62,9 @@ let settingsState: AdminSettings = {
   slug: 'atelier-kl',
   name: 'Atelier KL',
   themeId: 'obsidian',
-  bgTheme: 'cream',
+  bgTheme: 'white',
   heroStyle: 'classic',
+  storefrontConfig: loadPersistedStorefrontConfig(),
   heroImageUrl: defaultCoverImage,
   heroSubtitle: 'Thoughtful essentials for everyday living — crafted in Kuala Lumpur.',
   liveNotice: 'Same-day dispatch before 3pm · Fresh restock live today',
@@ -1251,8 +1279,13 @@ async function handleMockApi(urlStr: string, init?: RequestInit): Promise<Respon
     return jsonResponse({ settings: settingsState });
   }
   if (path === '/api/admin/settings' && method === 'PATCH') {
-    const body = await parseJsonBody(init);
-    settingsState = { ...settingsState, ...(body as Partial<AdminSettings>) };
+    const body = (await parseJsonBody(init)) as Partial<AdminSettings>;
+    if (body.storefrontConfig) {
+      const merged = mergeStorefrontConfig(body.storefrontConfig);
+      body.storefrontConfig = merged;
+      savePersistedStorefrontConfig(merged);
+    }
+    settingsState = { ...settingsState, ...body };
     return jsonResponse({ ok: true });
   }
 

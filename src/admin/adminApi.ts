@@ -1,6 +1,7 @@
 import { previewFetch } from '../lib/previewMockApi';
 import { getTenantHeaders } from '../lib/tenantContext';
 import type { ModifierGroup, ProductVariant, StoreInfo } from '../types/menu';
+import type { StorefrontConfig } from '../types/storefrontConfig';
 
 export type StaffRole = 'owner' | 'manager' | 'staff';
 
@@ -572,6 +573,7 @@ export const adminApi = {
     themeId?: string;
     bgTheme?: 'white' | 'cream' | 'stone' | 'sage' | 'blush';
     heroStyle?: 'classic' | 'centered' | 'card' | 'compact';
+    storefrontConfig?: StorefrontConfig | null;
     heroImageUrl?: string | null;
     heroSubtitle?: string | null;
     liveNotice?: string | null;

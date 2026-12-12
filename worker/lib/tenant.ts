@@ -125,6 +125,14 @@ export function serializePublicStore(store: StoreRow) {
     themeId: store.themeId,
     bgTheme: store.bgTheme,
     heroStyle: store.heroStyle,
+    storefrontConfig: (() => {
+      if (!store.storefrontConfig) return null;
+      try {
+        return JSON.parse(store.storefrontConfig);
+      } catch {
+        return null;
+      }
+    })(),
     heroImageUrl: store.heroImageUrl,
     heroSubtitle: store.heroSubtitle,
     liveNotice: store.liveNotice,

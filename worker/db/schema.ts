@@ -14,6 +14,7 @@ export const stores = sqliteTable('stores', {
   themeId: text('theme_id').notNull().default('obsidian'),
   bgTheme: text('bg_theme').notNull().default('cream'),
   heroStyle: text('hero_style').notNull().default('classic'),
+  storefrontConfig: text('storefront_config'),
   heroImageUrl: text('hero_image_url'),
   heroSubtitle: text('hero_subtitle'),
   liveNotice: text('live_notice'),

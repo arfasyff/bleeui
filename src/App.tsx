@@ -1,5 +1,18 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, CheckCircle2, ChevronRight, Copy, Link2, Plus, Search, ShoppingBag, Truck, X } from 'lucide-react';
+import {
+  Check,
+  CheckCircle2,
+  ChevronRight,
+  Copy,
+  Link2,
+  QrCode,
+  Search,
+  ShoppingBag,
+  SlidersHorizontal,
+  Truck,
+  X,
+} from 'lucide-react';
+import { adminApi } from './admin/adminApi';
 import {
   CategoryIcon,
   ProductIllustration,
@@ -8,10 +21,13 @@ import { CartDrawer } from './components/modals/CartDrawer';
 import { OrderTrackerModal } from './components/modals/OrderTrackerModal';
 import { ProductSheet } from './components/modals/ProductSheet';
 import { OfflineIndicator } from './components/OfflineIndicator';
+import { StorefrontCustomizer } from './components/StorefrontCustomizer';
+import { StorefrontHeader } from './components/StorefrontHeader';
+import { StorefrontProductCard } from './components/StorefrontProductCard';
 import { StoreHero } from './components/StoreHero';
-import { LIGHT_THEMES } from './data/themes';
 import { fetchStorefront } from './lib/api';
-import { getPathStoreSlug } from './lib/tenantContext';
+import { getAdminHref, getPathStoreSlug } from './lib/tenantContext';
+import { buildWhatsAppUrl } from './lib/whatsapp';
 import type {
   CartItem,
   CategoryId,
@@ -21,6 +37,14 @@ import type {
   PlacedOrder,
   StoreInfo,
 } from './types/menu';
+import {
+  DEFAULT_STOREFRONT_CONFIG,
+  getContrastInk,
+  getEffectivePrimaryHex,
+  mergeStorefrontConfig,
+  resolveStorefrontCssVars,
+  type StorefrontConfig,
+} from './types/storefrontConfig';
 
 function normalizeSocialUrl(
   raw: string | null | undefined,
@@ -71,13 +95,13 @@ const TENANT_STORAGE_SCOPE = getPathStoreSlug() || window.location.host;
 const CART_STORAGE_KEY = `order_pwa_cart_v1_${TENANT_STORAGE_SCOPE}`;
 const STOREFRONT_CACHE_KEY = `order_pwa_storefront_v1_${TENANT_STORAGE_SCOPE}`;
 const RECENT_ORDER_KEY = `bleemy_recent_order_v1_${TENANT_STORAGE_SCOPE}`;
+const CUSTOM_CONFIG_CACHE_KEY = `bleemy_storefront_config_v1_${TENANT_STORAGE_SCOPE}`;
 
 function loadRecentOrderRef(): string | null {
   try {
     const raw = localStorage.getItem(RECENT_ORDER_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as { queueNumber?: string; savedAt?: number };
-    // Keep active shortcut for 7 days
     if (parsed.queueNumber && (!parsed.savedAt || Date.now() - parsed.savedAt < 7 * 86400 * 1000)) {
       return parsed.queueNumber;
     }
@@ -109,8 +133,24 @@ function loadInitialCart(): CartItem[] {
   }
 }
 
+function loadInitialConfig(): StorefrontConfig {
+  try {
+    const cached = localStorage.getItem(CUSTOM_CONFIG_CACHE_KEY);
+    if (cached) {
+      return mergeStorefrontConfig(JSON.parse(cached) as Partial<StorefrontConfig>);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  const initialStore = loadInitialStoreInfo();
+  return mergeStorefrontConfig(initialStore?.storefrontConfig, {
+    themeId: initialStore?.themeId,
+    bgTheme: initialStore?.bgTheme,
+  });
+}
+
 export default function App() {
-  // Storefront data (live from Worker API with offline cache)
+  // Storefront data (live from Worker API / preview mock with offline cache)
   const [categories, setCategories] = useState<MenuCategory[]>(() => {
     try {
       const cached = localStorage.getItem(STOREFRONT_CACHE_KEY);
@@ -129,15 +169,82 @@ export default function App() {
   const [storeInfo, setStoreInfo] = useState<StoreInfo | null>(loadInitialStoreInfo);
   const [modifiers, setModifiers] = useState<ModifierGroup[]>([]);
 
-  // Store Navigation & Seller-Configured Theme
+  // Customizable Storefront Configuration & Visual Studio State
+  const [config, setConfig] = useState<StorefrontConfig>(loadInitialConfig);
+  const [savedConfigSnapshot, setSavedConfigSnapshot] = useState<string>(() =>
+    JSON.stringify(loadInitialConfig())
+  );
+  const [isCustomizerOpen, setIsCustomizerOpen] = useState<boolean>(() => {
+    try {
+      return new URLSearchParams(window.location.search).get('customize') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [previewViewport, setPreviewViewport] = useState<'desktop' | 'mobile'>('desktop');
+  const [savingConfig, setSavingConfig] = useState(false);
+  const [savedConfigToast, setSavedConfigToast] = useState(false);
+
+  // Navigation State
   const [activeCategoryId, setActiveCategoryId] = useState<CategoryId>(
     () => categories[0]?.id ?? 'new-arrivals'
   );
-  const activeTheme = useMemo(
-    () => LIGHT_THEMES.find((t) => t.id === storeInfo?.themeId) ?? LIGHT_THEMES[0],
-    [storeInfo?.themeId]
-  );
 
+  // Toast State
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+
+  // Search State
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Buyer Live Order Tracker
+  const [recentOrderRef, setRecentOrderRef] = useState<string | null>(loadRecentOrderRef);
+  const [isTrackerOpen, setIsTrackerOpen] = useState(false);
+
+  // Product Popup State
+  const [selectedProduct, setSelectedProduct] = useState<MenuItem | null>(null);
+  const deepLinkHandled = useRef(false);
+
+  // Cart / On-Demand Order Drawer State (Hidden by default)
+  const [cartItems, setCartItems] = useState<CartItem[]>(loadInitialCart);
+  const [appliedPromoCode, setAppliedPromoCode] = useState<string | null>(null);
+  const [isCartOpen, setIsCartOpen] = useState(false);
+  const [showFirstAddInfo, setShowFirstAddInfo] = useState(false);
+  const hasShownFirstAddRef = useRef(cartItems.length > 0);
+  const [showOrderInfoBubble, setShowOrderInfoBubble] = useState<boolean>(() => {
+    try {
+      return (
+        sessionStorage.getItem(`bleemy_order_info_closed_${TENANT_STORAGE_SCOPE}`) !== '1'
+      );
+    } catch {
+      return true;
+    }
+  });
+
+  const handleDismissOrderInfoBubble = () => {
+    setShowOrderInfoBubble(false);
+    try {
+      sessionStorage.setItem(`bleemy_order_info_closed_${TENANT_STORAGE_SCOPE}`, '1');
+    } catch {
+      // Ignore storage errors
+    }
+  };
+
+  // Scroll & Category Sync Refs
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const railSentinelRef = useRef<HTMLDivElement | null>(null);
+  const catalogStartRef = useRef<HTMLDivElement | null>(null);
+  const categoryBtnRefs = useRef<Partial<Record<CategoryId, HTMLButtonElement | null>>>({});
+  const sectionRefs = useRef<Partial<Record<CategoryId, HTMLElement | null>>>({});
+  const isProgrammaticScroll = useRef(false);
+  const scrollTimerRef = useRef<number | null>(null);
+  const [isRailDocked, setIsRailDocked] = useState(false);
+
+  const [copiedUrl, setCopiedUrl] = useState(false);
+
+  // Fetch Storefront Data
   useEffect(() => {
     let cancelled = false;
     fetchStorefront()
@@ -152,28 +259,70 @@ export default function App() {
           );
         }
         setModifiers(data.modifiers);
+
+        const resolvedConfig = mergeStorefrontConfig(data.store.storefrontConfig, {
+          themeId: data.store.themeId,
+          bgTheme: data.store.bgTheme,
+        });
+        setConfig(resolvedConfig);
+        setSavedConfigSnapshot(JSON.stringify(resolvedConfig));
+
         try {
           localStorage.setItem(STOREFRONT_CACHE_KEY, JSON.stringify(data));
+          localStorage.setItem(CUSTOM_CONFIG_CACHE_KEY, JSON.stringify(resolvedConfig));
         } catch {
           // Ignore quota errors
         }
       })
       .catch(() => {
-        // Offline or local static preview: keep cached/bundled menu
+        // Offline fallback: keep cached data
       });
     return () => {
       cancelled = true;
     };
   }, []);
 
-  // Toast State
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
-  const toastTimerRef = useRef<number | null>(null);
+  // Compute CSS variables from StorefrontConfig
+  const themeStyle = useMemo(() => resolveStorefrontCssVars(config), [config]);
 
-  // Storefront Instant Product Search
-  const [searchQuery, setSearchQuery] = useState('');
-  const [searchOpen, setSearchOpen] = useState(false);
-  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  // Light-surface override specifically for CartDrawer & OrderTrackerModal so forms always stay crisp white
+  const lightModalStyle = useMemo<React.CSSProperties>(() => {
+    const primary = getEffectivePrimaryHex(config);
+    const safePrimary = getContrastInk(primary) === '#111111' ? '#18181B' : primary;
+    return {
+      '--theme-page': '#FFFFFF',
+      '--theme-rail': '#F7F7F8',
+      '--theme-rail-hover': '#EFEFF1',
+      '--theme-card': '#FFFFFF',
+      '--theme-card-hover': '#FAFAFA',
+      '--theme-tint': '#F4F4F5',
+      '--theme-tint-hover': '#E4E4E7',
+      '--theme-border': '#E4E4E7',
+      '--theme-border-strong': '#D4D4D8',
+      '--theme-divider': '#E4E4E7',
+      '--theme-primary': safePrimary,
+      '--theme-primary-hover': safePrimary,
+      '--theme-primary-ink': '#FFFFFF',
+      '--theme-ink': '#18181B',
+      '--theme-muted': '#52525B',
+      '--theme-subtle': '#71717A',
+    } as React.CSSProperties;
+  }, [config]);
+
+  // Sync meta theme-color & document title
+  useEffect(() => {
+    const primaryHex = getEffectivePrimaryHex(config);
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+      metaTheme.setAttribute('content', primaryHex);
+    }
+  }, [config]);
+
+  useEffect(() => {
+    if (storeInfo?.name) {
+      document.title = storeInfo.name;
+    }
+  }, [storeInfo?.name]);
 
   useEffect(() => {
     if (searchOpen) {
@@ -181,31 +330,25 @@ export default function App() {
     }
   }, [searchOpen]);
 
-  // Buyer Live Order Tracker
-  const [recentOrderRef, setRecentOrderRef] = useState<string | null>(loadRecentOrderRef);
-  const [isTrackerOpen, setIsTrackerOpen] = useState(false);
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+      if (scrollTimerRef.current) window.clearTimeout(scrollTimerRef.current);
+    };
+  }, []);
 
-  const saveRecentOrderRef = (queueNumber: string) => {
-    setRecentOrderRef(queueNumber);
+  useEffect(() => {
     try {
-      localStorage.setItem(
-        RECENT_ORDER_KEY,
-        JSON.stringify({ queueNumber, savedAt: Date.now() })
-      );
+      localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cartItems));
     } catch {
       // Ignore storage quota errors
     }
-  };
+    if (cartItems.length === 0) {
+      setShowFirstAddInfo(false);
+    }
+  }, [cartItems]);
 
-  const handleOrderPlaced = (order: PlacedOrder) => {
-    saveRecentOrderRef(order.queueNumber);
-  };
-
-  // Product Customization Bottom Sheet State
-  const [selectedProduct, setSelectedProduct] = useState<MenuItem | null>(null);
-  const deepLinkHandled = useRef(false);
-
-  // Open product sheet automatically if shared via direct link (?product=<id>)
+  // Deep-link ?product=<id>
   useEffect(() => {
     if (deepLinkHandled.current || categories.length === 0) return;
     const params = new URLSearchParams(window.location.search);
@@ -224,18 +367,61 @@ export default function App() {
     }
   }, [categories]);
 
-  // Sync ?product=<id> in URL so browser/Android Back button closes the product modal naturally
   useEffect(() => {
     const onPopState = () => {
       const params = new URLSearchParams(window.location.search);
-      const pid = params.get('product');
-      if (!pid) {
+      if (!params.get('product')) {
         setSelectedProduct(null);
       }
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        closeProductModal();
+        setIsCartOpen(false);
+        setIsTrackerOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
+
+  useEffect(() => {
+    const activeBtn = categoryBtnRefs.current[activeCategoryId];
+    if (activeBtn) {
+      activeBtn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+    }
+  }, [activeCategoryId]);
+
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+    if (toastTimerRef.current) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => {
+      setToastMessage(null);
+    }, 2400);
+  };
+
+  const saveRecentOrderRef = (queueNumber: string) => {
+    setRecentOrderRef(queueNumber);
+    try {
+      localStorage.setItem(
+        RECENT_ORDER_KEY,
+        JSON.stringify({ queueNumber, savedAt: Date.now() })
+      );
+    } catch {
+      // Ignore quota errors
+    }
+  };
+
+  const handleOrderPlaced = (order: PlacedOrder) => {
+    saveRecentOrderRef(order.queueNumber);
+  };
 
   const openProductModal = (item: MenuItem) => {
     setSelectedProduct(item);
@@ -263,79 +449,48 @@ export default function App() {
     }
   };
 
-  // Cart / Bag State (Persisted locally for offline PWA readiness)
-  const [cartItems, setCartItems] = useState<CartItem[]>(loadInitialCart);
-  const [appliedPromoCode, setAppliedPromoCode] = useState<string | null>(null);
-  const [isCartOpen, setIsCartOpen] = useState(false);
-  const [showFirstAddInfo, setShowFirstAddInfo] = useState(false);
-  const hasShownFirstAddRef = useRef(cartItems.length > 0);
-
-  // Refs for scroll-sync between Category Nav and Product Feed
-  const productFeedRef = useRef<HTMLElement | null>(null);
-  const navSentinelRef = useRef<HTMLDivElement | null>(null);
-  const categoryNavRef = useRef<HTMLElement | null>(null);
-  const categoryBtnRefs = useRef<Partial<Record<CategoryId, HTMLButtonElement | null>>>({});
-  const sectionRefs = useRef<Partial<Record<CategoryId, HTMLDivElement | null>>>({});
-  const isProgrammaticScroll = useRef(false);
-  const scrollTimerRef = useRef<number | null>(null);
-  const [isNavStuck, setIsNavStuck] = useState(false);
-
-  useEffect(() => {
-    return () => {
-      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
-      if (scrollTimerRef.current) window.clearTimeout(scrollTimerRef.current);
-    };
-  }, []);
-
-  useEffect(() => {
-    document.documentElement.dataset.theme = activeTheme.id;
-    document.documentElement.dataset.bg = storeInfo?.bgTheme || 'white';
-    const metaTheme = document.querySelector('meta[name="theme-color"]');
-    if (metaTheme) {
-      metaTheme.setAttribute('content', activeTheme.themeColor);
-    }
-  }, [activeTheme, storeInfo?.bgTheme]);
-
-  useEffect(() => {
-    if (storeInfo?.name) {
-      document.title = storeInfo.name;
-    }
-  }, [storeInfo?.name]);
-
-  useEffect(() => {
+  const handleSaveConfig = async () => {
+    setSavingConfig(true);
     try {
-      localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cartItems));
+      localStorage.setItem(CUSTOM_CONFIG_CACHE_KEY, JSON.stringify(config));
     } catch {
-      // Ignore storage quota errors in restricted browsing modes
+      // Ignore storage errors
     }
-    if (cartItems.length === 0) {
-      setShowFirstAddInfo(false);
+    try {
+      await adminApi.updateSettings({
+        storefrontConfig: config,
+        ...(config.theme.paletteId !== 'custom' ? { themeId: config.theme.paletteId } : {}),
+        ...(config.theme.surfaceMode !== 'charcoal' ? { bgTheme: config.theme.surfaceMode } : {}),
+      });
+    } catch {
+      // If unauthenticated shopper tests customizer locally, keep localStorage state gracefully
+    } finally {
+      setSavedConfigSnapshot(JSON.stringify(config));
+      setSavingConfig(false);
+      setSavedConfigToast(true);
+      showToast('Storefront customization saved');
+      window.setTimeout(() => setSavedConfigToast(false), 2000);
     }
-  }, [cartItems]);
-
-  // Close active modals on Escape key
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        closeProductModal();
-        setIsCartOpen(false);
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
-
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
-    if (toastTimerRef.current) {
-      window.clearTimeout(toastTimerRef.current);
-    }
-    toastTimerRef.current = window.setTimeout(() => {
-      setToastMessage(null);
-    }, 2400);
   };
 
-  const [copiedUrl, setCopiedUrl] = useState(false);
+  const handleResetConfig = () => {
+    setConfig(DEFAULT_STOREFRONT_CONFIG);
+    try {
+      localStorage.setItem(CUSTOM_CONFIG_CACHE_KEY, JSON.stringify(DEFAULT_STOREFRONT_CONFIG));
+    } catch {
+      // Ignore storage errors
+    }
+    showToast('Reset to default storefront style');
+  };
+
+  const handlePreviewProductPopup = () => {
+    const firstItem = categories.flatMap((c) => c.items)[0];
+    if (firstItem) {
+      openProductModal(firstItem);
+    } else {
+      showToast('Add a product to preview the popup');
+    }
+  };
 
   const storeDisplayUrl = useMemo(() => {
     const host = typeof window !== 'undefined' ? window.location.host : '';
@@ -354,18 +509,9 @@ export default function App() {
     try {
       if (navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(fullUrl);
-      } else {
-        const ta = document.createElement('textarea');
-        ta.value = fullUrl;
-        ta.style.position = 'fixed';
-        ta.style.opacity = '0';
-        document.body.appendChild(ta);
-        ta.select();
-        document.execCommand('copy');
-        document.body.removeChild(ta);
       }
       setCopiedUrl(true);
-      showToast(`${storeDisplayUrl} copied!`);
+      showToast(`${storeDisplayUrl} copied`);
       window.setTimeout(() => setCopiedUrl(false), 2000);
     } catch {
       showToast(storeDisplayUrl);
@@ -381,53 +527,72 @@ export default function App() {
         return;
       }
       await navigator.clipboard.writeText(shareUrl);
-      showToast('Store link copied!');
+      showToast('Store link copied');
     } catch {
-      // User cancelled native share sheet or clipboard unavailable
+      // User cancelled share
     }
   };
 
-  // Keep active horizontal category pill centered in view
-  useEffect(() => {
-    const activeBtn = categoryBtnRefs.current[activeCategoryId];
-    if (activeBtn) {
-      activeBtn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
-    }
-  }, [activeCategoryId]);
+  const scrollToElement = (el: HTMLElement | null) => {
+    const container = scrollContainerRef.current;
+    if (!container || !el) return;
+    isProgrammaticScroll.current = true;
+    const containerRect = container.getBoundingClientRect();
+    const elRect = el.getBoundingClientRect();
+    const topOffset = Math.max(0, container.scrollTop + (elRect.top - containerRect.top) - 68);
+    container.scrollTo({ top: topOffset, behavior: 'smooth' });
+    if (scrollTimerRef.current) window.clearTimeout(scrollTimerRef.current);
+    scrollTimerRef.current = window.setTimeout(() => {
+      isProgrammaticScroll.current = false;
+    }, 450);
+  };
 
   const handleCategoryClick = (categoryId: CategoryId) => {
     setActiveCategoryId(categoryId);
-    const container = productFeedRef.current;
-    const target = sectionRefs.current[categoryId];
-    if (container && target) {
-      isProgrammaticScroll.current = true;
-      const topOffset = Math.max(0, target.offsetTop - 56);
-      container.scrollTo({
-        top: topOffset,
-        behavior: 'smooth',
-      });
-      if (scrollTimerRef.current) window.clearTimeout(scrollTimerRef.current);
-      scrollTimerRef.current = window.setTimeout(() => {
-        isProgrammaticScroll.current = false;
-      }, 450);
-    }
+    scrollToElement(sectionRefs.current[categoryId] ?? null);
   };
 
-  const handleProductFeedScroll = () => {
-    const container = productFeedRef.current;
-    if (!container) return;
+  const handleExploreCatalog = () => {
+    scrollToElement(catalogStartRef.current);
+  };
 
-    const sentinelTop = navSentinelRef.current?.offsetTop ?? 0;
-    const stuck = sentinelTop > 0 && container.scrollTop >= sentinelTop - 1;
-    setIsNavStuck((prev) => (prev === stuck ? prev : stuck));
+  const syncRailDockedState = () => {
+    const container = scrollContainerRef.current;
+    const sentinel = railSentinelRef.current;
+    if (!container || !sentinel) {
+      setIsRailDocked(false);
+      return;
+    }
+    const docked = sentinel.getBoundingClientRect().top <= container.getBoundingClientRect().top + 1;
+    setIsRailDocked((prev) => (prev === docked ? prev : docked));
+  };
 
-    if (isProgrammaticScroll.current) return;
-    const scrollTop = container.scrollTop + 76;
+  useEffect(() => {
+    const frame = window.requestAnimationFrame(syncRailDockedState);
+    window.addEventListener('resize', syncRailDockedState);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener('resize', syncRailDockedState);
+    };
+  }, [
+    config.header.style,
+    config.hero.layout,
+    config.hero.height,
+    config.hero.showCover,
+    searchQuery,
+    isCustomizerOpen,
+    previewViewport,
+  ]);
 
+  const handleFeedScroll = () => {
+    syncRailDockedState();
+    const container = scrollContainerRef.current;
+    if (!container || isProgrammaticScroll.current) return;
+    const containerTop = container.getBoundingClientRect().top + 110;
     for (let i = categories.length - 1; i >= 0; i--) {
       const cat = categories[i];
       const el = sectionRefs.current[cat.id];
-      if (el && el.offsetTop <= scrollTop) {
+      if (el && el.getBoundingClientRect().top <= containerTop) {
         if (activeCategoryId !== cat.id) {
           setActiveCategoryId(cat.id);
         }
@@ -435,6 +600,24 @@ export default function App() {
       }
     }
   };
+
+  const itemsById = useMemo(() => {
+    const map: Record<string, MenuItem> = {};
+    for (const cat of categories) {
+      for (const it of cat.items) {
+        map[it.id] = it;
+      }
+    }
+    return map;
+  }, [categories]);
+
+  const itemCountsById = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const item of cartItems) {
+      counts[item.id] = (counts[item.id] ?? 0) + item.qty;
+    }
+    return counts;
+  }, [cartItems]);
 
   const handleAddToBag = (newItem: Omit<CartItem, 'uid'>) => {
     if (!hasShownFirstAddRef.current && cartItems.length === 0) {
@@ -449,7 +632,7 @@ export default function App() {
       },
     ]);
     closeProductModal();
-    showToast(`Added ${newItem.title} to order`);
+    showToast(`Added ${newItem.title} to bag`);
   };
 
   const updateCartItemQty = (uid: string, delta: number) => {
@@ -524,6 +707,22 @@ export default function App() {
     showToast(`Added ${item.title} to bag`);
   };
 
+  const handleQuickDecrement = (item: MenuItem) => {
+    setCartItems((prev) => {
+      const idx = prev.findIndex(
+        (c) =>
+          c.id === item.id &&
+          !c.variantId &&
+          (!c.modifierOptionIds || c.modifierOptionIds.length === 0) &&
+          !c.notes
+      );
+      if (idx < 0) return prev;
+      return prev
+        .map((c, i) => (i === idx ? { ...c, qty: c.qty - 1 } : c))
+        .filter((c) => c.qty > 0);
+    });
+  };
+
   const totalBagCount = useMemo(
     () => cartItems.reduce((sum, item) => sum + item.qty, 0),
     [cartItems]
@@ -542,7 +741,7 @@ export default function App() {
   const remainingForFreePostage =
     freePostageMin !== null ? Math.max(0, freePostageMin - bagSubtotal) : null;
 
-  const emptyBarFulfillmentSummary = useMemo(() => {
+  const fulfillmentSummary = useMemo(() => {
     const methods: string[] = [];
     if (storeInfo?.pickupEnabled ?? true) methods.push('Pickup');
     if (storeInfo?.deliveryEnabled) methods.push('Delivery');
@@ -550,7 +749,30 @@ export default function App() {
     return methods.length > 0 ? methods.join(' · ') : 'Pickup & Delivery';
   }, [storeInfo?.pickupEnabled, storeInfo?.deliveryEnabled, storeInfo?.postageEnabled]);
 
-  // Filtered categories for instant storefront product search
+  const paymentExplainer = useMemo(() => {
+    const parts = ['DuitNow QR & bank transfer'];
+    if (storeInfo?.pickupEnabled ?? true) parts.push('pay on pickup');
+    if (storeInfo?.partialPaymentEnabled) parts.push('deposit option');
+    return parts.join(' · ');
+  }, [storeInfo?.pickupEnabled, storeInfo?.partialPaymentEnabled]);
+
+  const fulfillmentExplainer = useMemo(() => {
+    const parts: string[] = [];
+    if (storeInfo?.pickupEnabled ?? true) parts.push('Self-pickup');
+    if (storeInfo?.deliveryEnabled) parts.push('local delivery');
+    if (storeInfo?.postageEnabled) parts.push('nationwide postage');
+    const base = parts.length > 0 ? parts.join(', ') : 'Self-pickup & delivery';
+    return freePostageMin !== null
+      ? `${base} · Free postage ${currency} ${freePostageMin.toFixed(0)}+`
+      : base;
+  }, [
+    storeInfo?.pickupEnabled,
+    storeInfo?.deliveryEnabled,
+    storeInfo?.postageEnabled,
+    freePostageMin,
+    currency,
+  ]);
+
   const normalizedSearch = searchQuery.trim().toLowerCase();
   const visibleCategories = useMemo(() => {
     if (!normalizedSearch) return categories;
@@ -575,21 +797,14 @@ export default function App() {
     [visibleCategories]
   );
 
-  // Map product id -> MenuItem for quick lookup (e.g. cart bar thumbnails)
-  const itemsById = useMemo(() => {
-    const map: Record<string, MenuItem> = {};
-    for (const cat of categories) {
-      for (const it of cat.items) {
-        map[it.id] = it;
-      }
-    }
-    return map;
-  }, [categories]);
-
-  // Distinct products currently in bag for overlapping thumbnail stack in sticky cart bar
   const bagThumbnails = useMemo(() => {
     const seen = new Set<string>();
-    const list: Array<{ id: string; title: string; imageUrl?: string | null; illustration: MenuItem['illustration'] }> = [];
+    const list: Array<{
+      id: string;
+      title: string;
+      imageUrl?: string | null;
+      illustration: MenuItem['illustration'];
+    }> = [];
     for (const ci of cartItems) {
       if (seen.has(ci.id)) continue;
       seen.add(ci.id);
@@ -604,16 +819,7 @@ export default function App() {
     return list;
   }, [cartItems, itemsById]);
 
-  // Map product id -> quantity in bag for subtle visual feedback on product cards
-  const itemCountsById = useMemo(() => {
-    const counts: Record<string, number> = {};
-    for (const item of cartItems) {
-      counts[item.id] = (counts[item.id] ?? 0) + item.qty;
-    }
-    return counts;
-  }, [cartItems]);
-
-  const topBarSocialLinks = useMemo(() => {
+  const socialLinks = useMemo(() => {
     const links: Array<{ id: string; href: string; label: string; icon: React.ReactNode }> = [];
     const igHref = normalizeSocialUrl(storeInfo?.instagramUrl, 'instagram');
     if (igHref) {
@@ -654,182 +860,219 @@ export default function App() {
     return links;
   }, [storeInfo?.instagramUrl, storeInfo?.threadsUrl, storeInfo?.tiktokUrl, storeInfo?.customUrl]);
 
-  return (
-    <div className="w-full h-dvh pt-[env(safe-area-inset-top)] bg-[var(--theme-page)] flex flex-col overflow-hidden relative font-sans antialiased selection:bg-[var(--theme-primary)] selection:text-white transition-colors duration-200">
-      {/* Offline Connectivity Banner */}
-      <OfflineIndicator />
+  const whatsappHref = useMemo(() => {
+    const storeName = storeInfo?.name?.trim() || 'there';
+    return buildWhatsAppUrl(
+      `Hi ${storeName}, I'd like to ask about your products.`,
+      storeInfo?.pickupPhone
+    );
+  }, [storeInfo?.name, storeInfo?.pickupPhone]);
 
-      {/* Subtle Toast Notification */}
-      {toastMessage && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="fixed top-4 left-1/2 -translate-x-1/2 z-50 bg-[var(--theme-ink)] text-white text-xs font-semibold px-4 py-2 rounded-full shadow-lg flex items-center gap-2 animate-fade-in whitespace-nowrap"
-        >
-          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-          <span>{toastMessage}</span>
-        </div>
+  const isMobileFrame = isCustomizerOpen && previewViewport === 'mobile';
+  const hasUnsavedChanges = JSON.stringify(config) !== savedConfigSnapshot;
+
+  // Dynamic Grid Classes based on Product Card Config & Preview Frame
+  const productGridClass = useMemo(() => {
+    if (config.productCard.layout === 'list') {
+      return isMobileFrame
+        ? 'grid grid-cols-1 gap-3'
+        : 'grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-5';
+    }
+    if (config.productCard.layout === 'compact') {
+      return isMobileFrame
+        ? 'grid grid-cols-1 gap-2.5'
+        : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3';
+    }
+    const mobileCols = config.productCard.columnsMobile === 1 ? 'grid-cols-1' : 'grid-cols-2';
+    if (isMobileFrame) {
+      return config.productCard.columnsMobile === 1
+        ? 'grid grid-cols-1 gap-y-6'
+        : 'grid grid-cols-2 gap-x-3.5 gap-y-5';
+    }
+    if (config.productCard.layout === 'lookbook') {
+      return config.productCard.columnsDesktop === 4
+        ? `grid ${mobileCols} sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-x-4 sm:gap-x-6 gap-y-7 sm:gap-y-9`
+        : `grid ${mobileCols} sm:grid-cols-2 lg:grid-cols-3 gap-x-4 sm:gap-x-7 gap-y-7 sm:gap-y-10`;
+    }
+    return config.productCard.columnsDesktop === 4
+      ? `grid ${mobileCols} sm:grid-cols-3 lg:grid-cols-4 gap-x-4 sm:gap-x-6 gap-y-7 sm:gap-y-9`
+      : `grid ${mobileCols} sm:grid-cols-2 lg:grid-cols-3 gap-x-4 sm:gap-x-7 gap-y-7 sm:gap-y-10`;
+  }, [
+    config.productCard.layout,
+    config.productCard.columnsDesktop,
+    config.productCard.columnsMobile,
+    isMobileFrame,
+  ]);
+
+  return (
+    <div className="w-full h-dvh flex overflow-hidden bg-[#ECEEF1] font-sans antialiased">
+      {/* Live Visual Customizer Studio Drawer */}
+      {isCustomizerOpen && (
+        <StorefrontCustomizer
+          config={config}
+          previewViewport={previewViewport}
+          saving={savingConfig}
+          saved={savedConfigToast}
+          hasUnsavedChanges={hasUnsavedChanges}
+          onChange={setConfig}
+          onPreviewViewportChange={setPreviewViewport}
+          onPreviewProductPopup={handlePreviewProductPopup}
+          onSave={handleSaveConfig}
+          onReset={handleResetConfig}
+          onClose={() => {
+            setIsCustomizerOpen(false);
+            setPreviewViewport('desktop');
+          }}
+        />
       )}
 
-      {/* ============================================================
-          TOP STOREFRONT HEADER (ABOVE COVER IMAGE)
-         ============================================================ */}
-      <header className="shrink-0 z-30 bg-[var(--theme-page)]/95 backdrop-blur-md border-b border-[var(--theme-border)] transition-colors duration-200">
-        <div className="max-w-[1380px] mx-auto w-full h-13 sm:h-14 px-3.5 md:px-7 md:border-x md:border-[var(--theme-border)] flex items-center justify-between gap-6">
-          {/* Store Site URL + Copy Icon */}
-          <div className="flex items-center gap-1 min-w-0">
-            <button
-              type="button"
-              onClick={() => {
-                if (normalizedSearch) setSearchQuery('');
-                setSearchOpen(false);
-                productFeedRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
-              className="font-display text-[15.5px] sm:text-[16.5px] tracking-[-0.02em] hover:opacity-80 transition-opacity whitespace-nowrap cursor-pointer truncate max-w-[52vw] sm:max-w-[300px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--theme-primary)] rounded-sm"
-            >
-              {(() => {
-                const dotIdx = storeDisplayUrl.indexOf('.');
-                if (dotIdx > 0) {
-                  return (
-                    <>
-                      <span className="font-extrabold text-[var(--theme-ink)]">
-                        {storeDisplayUrl.slice(0, dotIdx)}
-                      </span>
-                      <span className="font-bold text-[var(--theme-muted)]">
-                        {storeDisplayUrl.slice(dotIdx)}
-                      </span>
-                    </>
-                  );
-                }
-                return (
-                  <span className="font-extrabold text-[var(--theme-ink)]">
-                    {storeDisplayUrl}
-                  </span>
-                );
-              })()}
-            </button>
-            <button
-              type="button"
-              onClick={handleCopyStoreUrl}
-              aria-label={`Copy ${storeDisplayUrl}`}
-              title={copiedUrl ? 'Copied!' : `Copy ${storeDisplayUrl}`}
-              className="w-7 h-7 rounded-md hover:bg-[var(--theme-rail)] text-[var(--theme-subtle)] hover:text-[var(--theme-ink)] inline-flex items-center justify-center shrink-0 transition-colors active:scale-95 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--theme-primary)]"
-            >
-              {copiedUrl ? (
-                <Check className="w-3.5 h-3.5 text-emerald-600 stroke-[2.5]" aria-hidden="true" />
-              ) : (
-                <Copy className="w-3.5 h-3.5 stroke-[2.1]" aria-hidden="true" />
-              )}
-            </button>
-          </div>
+      {/* Main Storefront Viewport (Full width normally, or framed 390px when testing mobile in studio) */}
+      <div
+        className={`flex-1 min-w-0 h-dvh flex flex-col overflow-hidden ${
+          isMobileFrame ? 'items-center justify-center py-5 px-4' : ''
+        }`}
+      >
+        <div
+          style={themeStyle}
+          className={`font-store-body bg-[var(--theme-page)] text-[var(--theme-ink)] flex flex-col overflow-hidden relative selection:bg-[var(--theme-primary)] selection:text-[var(--theme-primary-ink)] transition-colors duration-200 ${
+            isMobileFrame
+              ? 'w-[390px] max-w-full h-full rounded-[28px] border border-[#D4D4D8] shadow-[0_24px_60px_rgba(0,0,0,0.16)]'
+              : 'w-full h-full pt-[env(safe-area-inset-top)]'
+          }`}
+        >
+          {/* Offline Banner */}
+          <OfflineIndicator />
 
-          {/* Primary Action */}
-          <div className="flex items-center shrink-0">
-            <button
-              type="button"
-              onClick={() => setIsTrackerOpen(true)}
-              aria-label={recentOrderRef ? `Track order #${recentOrderRef}` : 'Track order'}
-              className="h-9 px-4 rounded-lg bg-[var(--theme-primary)] hover:bg-[var(--theme-primary-hover)] text-white text-[12.5px] font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer tabular-nums active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--theme-primary)]"
+          {/* Subtle Toast Notification */}
+          {toastMessage && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="fixed top-4 left-1/2 -translate-x-1/2 z-50 bg-[var(--theme-ink)] text-[var(--theme-page)] text-xs font-semibold px-4 py-2 rounded-full shadow-lg flex items-center gap-2 animate-fade-in whitespace-nowrap"
             >
-              {recentOrderRef ? `Track #${recentOrderRef}` : 'Track Order'}
-            </button>
-          </div>
-        </div>
-      </header>
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+              <span>{toastMessage}</span>
+            </div>
+          )}
 
-      {/* ============================================================
-          MAIN STOREFRONT CONTENT (PROFILE + CATALOG LEFT | ORDER FORM RIGHT)
-         ============================================================ */}
-      <main className="flex-1 flex flex-col min-h-0 bg-[var(--theme-page)] overflow-hidden transition-colors duration-200">
-        <div className="flex-1 flex min-h-0 max-w-[1380px] mx-auto w-full bg-[var(--theme-page)] md:border-x md:border-[var(--theme-border)] md:shadow-[0_0_28px_rgba(24,28,25,0.04)] overflow-hidden transition-colors duration-200">
-          <div className="flex-1 flex flex-col min-w-0 min-h-0 bg-[var(--theme-page)] overflow-hidden">
-            <section
-              ref={productFeedRef}
-              onScroll={handleProductFeedScroll}
-              className="relative flex-1 min-h-0 bg-[var(--theme-page)] overflow-y-auto scroll-smooth transition-colors duration-200"
-            >
-              {/* Instagram-Style Seller Profile at Top (Hidden while actively searching) */}
-              {!normalizedSearch && (
+          {/* ============================================================
+              CUSTOMIZABLE TOP HEADER (5 Designs)
+             ============================================================ */}
+          <StorefrontHeader
+            headerConfig={config.header}
+            storeInfo={storeInfo}
+            categories={categories}
+            activeCategoryId={activeCategoryId}
+            isRailDocked={isRailDocked}
+            isSearching={Boolean(normalizedSearch)}
+            isMobileFrame={isMobileFrame}
+            whatsappHref={whatsappHref}
+            recentOrderRef={recentOrderRef}
+            fulfillmentSummary={fulfillmentSummary}
+            freePostageMin={freePostageMin}
+            currency={currency}
+            onBrandClick={() => {
+              if (normalizedSearch) setSearchQuery('');
+              setSearchOpen(false);
+              scrollContainerRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            onSelectCategory={(catId) => {
+              if (normalizedSearch) setSearchQuery('');
+              handleCategoryClick(catId);
+            }}
+            onOpenTracker={() => setIsTrackerOpen(true)}
+          />
+
+          {/* ============================================================
+              SCROLLABLE STOREFRONT CANVAS (Order Form Hidden by Default)
+             ============================================================ */}
+          <div
+            ref={scrollContainerRef}
+            onScroll={handleFeedScroll}
+            className="flex-1 min-h-0 overflow-y-auto scroll-smooth"
+          >
+            {/* Customizable Hero Section (8 Designs) */}
+            {!normalizedSearch && (
+              <div className="max-w-[1240px] mx-auto w-full px-4 sm:px-6 lg:px-8">
                 <StoreHero
                   storeInfo={storeInfo}
                   categories={categories}
+                  heroConfig={config.hero}
                   onSelectCategory={handleCategoryClick}
-                  socialLinks={topBarSocialLinks}
+                  onSelectProduct={openProductModal}
+                  onExploreCatalog={handleExploreCatalog}
+                  socialLinks={socialLinks}
                   recentOrderRef={recentOrderRef}
                   onShareStore={handleShareStore}
-                  onInstalled={() => showToast(`${storeInfo?.name || 'Store'} app installed!`)}
+                  onInstalled={() => showToast(`${storeInfo?.name || 'Store'} app installed`)}
                 />
-              )}
+              </div>
+            )}
 
-              {/* Scroll Sentinel for Minimal -> Boxed Sticky Navigation Transition */}
-              <div ref={navSentinelRef} aria-hidden="true" className="h-px w-full" />
+            {/* Scroll Sentinel: detects when sticky rail touches top bar */}
+            <div ref={railSentinelRef} aria-hidden="true" className="h-px w-full" />
 
-              {/* Category Navigation + Instant Search (Minimal & Boxless at Rest, Crisp Sticky Bar on Scroll) */}
-              {(() => {
-                const navElevated = isNavStuck || Boolean(normalizedSearch);
-                return (
-                  <div
-                    className={`sticky top-0 z-20 h-11 px-3.5 md:px-7 flex items-center gap-2 select-none transition-all duration-200 ${
-                      navElevated
-                        ? 'bg-[var(--theme-rail)]/95 backdrop-blur-md border-b border-[var(--theme-border)] shadow-[0_2px_10px_rgba(24,28,25,0.05)]'
-                        : 'bg-[var(--theme-page)] border-b border-[var(--theme-border)]/75'
-                    }`}
-                  >
-                    {/* Mobile & Tablet (< xl): Expanded Full-Width Search Bar */}
-                    {searchOpen ? (
-                      <div className="flex xl:hidden items-center gap-2 flex-1 min-w-0">
-                        <div className="relative flex-1 min-w-0">
-                          <Search className="w-3.5 h-3.5 text-[var(--theme-subtle)] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                          <input
-                            ref={searchInputRef}
-                            type="text"
-                            value={searchQuery}
-                            onChange={(e) => setSearchQuery(e.target.value)}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Escape') {
-                                setSearchQuery('');
-                                setSearchOpen(false);
-                              }
-                            }}
-                            placeholder="Search products..."
-                            className="w-full h-8 pl-8 pr-7 rounded-lg bg-white border border-[var(--theme-border-strong)] text-[12.5px] text-[var(--theme-ink)] placeholder:text-[var(--theme-subtle)] focus:outline-none focus:border-[var(--theme-primary)]"
-                          />
-                          {searchQuery && (
-                            <button
-                              type="button"
-                              aria-label="Clear search"
-                              onClick={() => {
-                                setSearchQuery('');
-                                searchInputRef.current?.focus();
-                              }}
-                              className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--theme-subtle)] hover:text-[var(--theme-ink)] cursor-pointer"
-                            >
-                              <X className="w-3.5 h-3.5" />
-                            </button>
-                          )}
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => {
+            {/* Sticky Catalog Utility Bar: Category Tabs + Search + Order Tracker + Customize */}
+            <div
+              ref={catalogStartRef}
+              className={`sticky top-0 z-20 bg-[var(--theme-page)]/95 backdrop-blur-md transition-colors duration-200 ${
+                isRailDocked || Boolean(normalizedSearch)
+                  ? 'border-b border-[var(--theme-border)] shadow-[0_2px_10px_rgba(0,0,0,0.04)]'
+                  : 'border-y border-[var(--theme-border)]'
+              }`}
+            >
+              <div className="max-w-[1240px] mx-auto w-full h-13 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3">
+                {/* Mobile Search Expanded Mode */}
+                {searchOpen ? (
+                  <div className="flex items-center gap-2 flex-1 min-w-0">
+                    <div className="relative flex-1 min-w-0">
+                      <Search className="w-4 h-4 text-[var(--theme-subtle)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        ref={searchInputRef}
+                        type="text"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Escape') {
                             setSearchQuery('');
                             setSearchOpen(false);
+                          }
+                        }}
+                        placeholder="Search products, options, or tags..."
+                        className="w-full h-9 pl-9 pr-8 bg-[var(--theme-rail)] border border-[var(--theme-border-strong)] text-[13px] text-[var(--theme-ink)] placeholder:text-[var(--theme-subtle)] focus:outline-none focus:border-[var(--theme-primary)]"
+                        style={{ borderRadius: 'var(--radius-btn)' }}
+                      />
+                      {searchQuery && (
+                        <button
+                          type="button"
+                          aria-label="Clear search"
+                          onClick={() => {
+                            setSearchQuery('');
+                            searchInputRef.current?.focus();
                           }}
-                          className="h-8 px-2.5 rounded-lg text-[12px] font-semibold text-[var(--theme-muted)] hover:text-[var(--theme-ink)] hover:bg-[var(--theme-rail-hover)] shrink-0 cursor-pointer whitespace-nowrap"
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--theme-subtle)] hover:text-[var(--theme-ink)] cursor-pointer"
                         >
-                          Done
+                          <X className="w-4 h-4" />
                         </button>
-                      </div>
-                    ) : null}
-
-                    {/* Category Tabs */}
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSearchQuery('');
+                        setSearchOpen(false);
+                      }}
+                      className="h-9 px-3 text-[12.5px] font-semibold text-[var(--theme-muted)] hover:text-[var(--theme-ink)] whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      Done
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    {/* Scrollable Category Filter Tabs */}
                     <nav
-                      ref={categoryNavRef}
                       aria-label="Store categories"
-                      className={`${
-                        searchOpen ? 'hidden xl:flex' : 'flex'
-                      } h-full items-center ${
-                        navElevated ? 'gap-1.5' : 'gap-4'
-                      } overflow-x-auto overflow-y-hidden no-scrollbar min-w-0 flex-1`}
+                      className="flex items-center gap-1.5 overflow-x-auto no-scrollbar min-w-0 flex-1 py-1"
                     >
                       {categories.map((category) => {
                         const isActive = !normalizedSearch && activeCategoryId === category.id;
@@ -844,19 +1087,12 @@ export default function App() {
                               if (normalizedSearch) setSearchQuery('');
                               handleCategoryClick(category.id);
                             }}
-                            className={
-                              navElevated
-                                ? `h-8 shrink-0 px-3 rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap border text-[12px] leading-none tracking-[-0.01em] transition-all duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--theme-primary)] ${
-                                    isActive
-                                      ? 'bg-white text-[var(--theme-primary)] font-semibold border-[var(--theme-border-strong)] shadow-[0_1px_2px_rgba(24,28,25,0.06)]'
-                                      : 'bg-transparent text-[var(--theme-muted)] font-medium border-transparent hover:bg-[var(--theme-rail-hover)] hover:text-[var(--theme-ink)]'
-                                  }`
-                                : `h-full shrink-0 px-0.5 inline-flex items-center gap-1.5 whitespace-nowrap border-b-2 -mb-px text-[12.5px] leading-none tracking-[-0.01em] transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--theme-primary)] ${
-                                    isActive
-                                      ? 'border-[var(--theme-primary)] text-[var(--theme-ink)] font-semibold'
-                                      : 'border-transparent text-[var(--theme-subtle)] font-medium hover:text-[var(--theme-ink)]'
-                                  }`
-                            }
+                            className={`h-8.5 shrink-0 px-3 inline-flex items-center gap-1.5 whitespace-nowrap text-[12.5px] transition-colors cursor-pointer ${
+                              isActive
+                                ? 'bg-[var(--theme-rail)] text-[var(--theme-ink)] font-semibold border border-[var(--theme-border-strong)]'
+                                : 'text-[var(--theme-muted)] hover:text-[var(--theme-ink)] hover:bg-[var(--theme-rail)]/60 border border-transparent font-medium'
+                            }`}
+                            style={{ borderRadius: 'var(--radius-btn)' }}
                           >
                             <span className="inline-flex items-center justify-center w-3.5 h-3.5 [&>svg]:w-3.5 [&>svg]:h-3.5 shrink-0">
                               <CategoryIcon id={category.iconKey || category.id} active={isActive} />
@@ -867,466 +1103,431 @@ export default function App() {
                       })}
                     </nav>
 
-                    {/* Right Nav Controls: Active Order Quick Track (on scroll) + Search */}
-                    <div
-                      className={`${
-                        searchOpen ? 'hidden xl:flex' : 'flex'
-                      } items-center gap-1.5 shrink-0 ${
-                        navElevated ? 'pl-2 border-l border-[var(--theme-border)]' : 'pl-2'
-                      }`}
-                    >
-                      {recentOrderRef && navElevated && (
-                        <button
-                          type="button"
-                          onClick={() => setIsTrackerOpen(true)}
-                          aria-label={`Track order #${recentOrderRef}`}
-                          title={`Track order #${recentOrderRef}`}
-                          className="h-8 px-2.5 rounded-lg bg-white hover:bg-[var(--theme-page)] border border-[var(--theme-border-strong)] text-[var(--theme-ink)] text-[11.5px] font-semibold inline-flex items-center gap-1.5 active:scale-95 transition-all cursor-pointer shrink-0 whitespace-nowrap tabular-nums"
-                        >
-                          <span
-                            className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0"
-                            aria-hidden="true"
+                    {/* Right Utility Controls: Search & Track Order */}
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {/* Desktop Inline Search */}
+                      {!isMobileFrame && (
+                        <div className="relative hidden lg:block w-48">
+                          <Search className="w-3.5 h-3.5 text-[var(--theme-subtle)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                          <input
+                            type="text"
+                            value={searchQuery}
+                            onChange={(e) => setSearchQuery(e.target.value)}
+                            placeholder="Search catalog..."
+                            className="w-full h-8.5 pl-8.5 pr-7 bg-[var(--theme-rail)] border border-[var(--theme-border)] text-[12.5px] text-[var(--theme-ink)] placeholder:text-[var(--theme-subtle)] focus:outline-none focus:border-[var(--theme-primary)] transition-colors"
+                            style={{ borderRadius: 'var(--radius-btn)' }}
                           />
-                          <span>#{recentOrderRef}</span>
-                        </button>
-                      )}
-
-                      {/* Mobile & Tablet (< xl): Compact Icon Trigger */}
-                      <button
-                        type="button"
-                        aria-label="Search products"
-                        title="Search products"
-                        onClick={() => setSearchOpen(true)}
-                        className={`xl:hidden w-8 h-8 rounded-lg flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
-                          normalizedSearch
-                            ? 'bg-[var(--theme-primary)] text-white'
-                            : navElevated
-                            ? 'bg-white/90 hover:bg-white border border-[var(--theme-border-strong)] text-[var(--theme-muted)] hover:text-[var(--theme-ink)]'
-                            : 'bg-transparent hover:bg-[var(--theme-rail)] text-[var(--theme-muted)] hover:text-[var(--theme-ink)]'
-                        }`}
-                      >
-                        <Search className="w-3.5 h-3.5" />
-                      </button>
-
-                      {/* Wide Desktop (xl+): Minimal Search Input */}
-                      <div className="relative hidden xl:block w-44">
-                        <Search className="w-3.5 h-3.5 text-[var(--theme-subtle)] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                        <input
-                          type="text"
-                          value={searchQuery}
-                          onChange={(e) => setSearchQuery(e.target.value)}
-                          placeholder="Search items..."
-                          className={`w-full h-8 pl-8 pr-6 rounded-lg text-[12px] text-[var(--theme-ink)] placeholder:text-[var(--theme-subtle)] focus:outline-none transition-colors ${
-                            navElevated
-                              ? 'bg-white border border-[var(--theme-border)] focus:border-[var(--theme-primary)]'
-                              : 'bg-transparent border border-transparent hover:bg-[var(--theme-rail)]/65 focus:bg-white focus:border-[var(--theme-border-strong)]'
-                          }`}
-                        />
-                        {searchQuery && (
-                          <button
-                            type="button"
-                            aria-label="Clear search"
-                            onClick={() => setSearchQuery('')}
-                            className="absolute right-1.5 top-1/2 -translate-y-1/2 text-[var(--theme-subtle)] hover:text-[var(--theme-ink)] cursor-pointer"
-                          >
-                            <X className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                );
-              })()}
-
-              <div className="w-full px-3.5 md:px-7 pt-5 pb-28 lg:pb-10">
-                {normalizedSearch && (
-                  <div className="mb-4 flex items-center justify-between gap-2 pb-2.5 border-b border-[var(--theme-border)] text-[12px]">
-                    <span className="text-[var(--theme-muted)] truncate">
-                      {searchResultCount === 0 ? (
-                        <>No items matched “{searchQuery.trim()}”</>
-                      ) : (
-                        <>
-                          Showing <strong className="text-[var(--theme-ink)] tabular-nums">{searchResultCount}</strong>{' '}
-                          {searchResultCount === 1 ? 'result' : 'results'} for “{searchQuery.trim()}”
-                        </>
-                      )}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSearchQuery('');
-                        setSearchOpen(false);
-                      }}
-                      className="text-[11.5px] font-semibold text-[var(--theme-primary)] hover:underline cursor-pointer shrink-0"
-                    >
-                      Clear
-                    </button>
-                  </div>
-                )}
-
-                {visibleCategories.length === 0 && !normalizedSearch && storefrontLoaded ? (
-                  <div className="py-16 text-center space-y-2">
-                    <ShoppingBag className="w-7 h-7 text-[var(--theme-subtle)] mx-auto" />
-                    <p className="font-display text-[16px] font-bold text-[var(--theme-ink)]">
-                      No products available yet
-                    </p>
-                    <p className="text-[12.5px] text-[var(--theme-subtle)] max-w-xs mx-auto">
-                      This storefront is getting ready. Check back soon!
-                    </p>
-                  </div>
-                ) : visibleCategories.length === 0 && normalizedSearch ? (
-                  <div className="py-14 text-center space-y-1.5">
-                    <Search className="w-6 h-6 text-[var(--theme-subtle)] mx-auto" />
-                    <p className="font-display text-[15px] font-bold text-[var(--theme-ink)]">
-                      No matching products
-                    </p>
-                    <p className="text-[12px] text-[var(--theme-subtle)]">
-                      Try another keyword or clear search to browse all items.
-                    </p>
-                  </div>
-                ) : null}
-
-                {visibleCategories.map((category, categoryIndex) => (
-              <div
-                key={category.id}
-                ref={(el) => {
-                  sectionRefs.current[category.id] = el;
-                }}
-                className="mb-8"
-              >
-                {/* Optional Per-Section Top Banner */}
-                {category.bannerImageUrl && (
-                  <div className="mb-3.5 w-full aspect-[16/6] sm:aspect-[21/6] max-h-[240px] rounded-2xl overflow-hidden bg-[var(--theme-card)] border border-[var(--theme-border)]">
-                    <img
-                      src={category.bannerImageUrl}
-                      alt={`${category.label} banner`}
-                      loading="lazy"
-                      className="w-full h-full object-cover"
-                    />
-                  </div>
-                )}
-
-                {/* Redesigned Editorial Section Text Divider */}
-                <div className="flex items-center gap-3 mb-4 pt-0.5">
-                  <div className="flex items-baseline gap-2 shrink-0">
-                    <span className="font-mono text-[11px] font-semibold text-[var(--theme-primary)] opacity-65 tabular-nums">
-                      {String(categoryIndex + 1).padStart(2, '0')}
-                    </span>
-                    <h2 className="font-display text-[17px] sm:text-[18px] font-bold text-[var(--theme-ink)] tracking-[-0.02em] leading-none">
-                      {category.label}
-                    </h2>
-                  </div>
-                  <span
-                    className="h-px flex-1 bg-gradient-to-r from-[var(--theme-divider)] via-[var(--theme-border)] to-transparent"
-                    aria-hidden="true"
-                  />
-                  <span className="text-[11px] font-medium text-[var(--theme-subtle)] tabular-nums shrink-0">
-                    {category.items.length} {category.items.length === 1 ? 'item' : 'items'}
-                  </span>
-                </div>
-
-                {/* Responsive Product Grid */}
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-3 xl:grid-cols-4 gap-x-3.5 gap-y-5">
-                  {category.items.map((item, itemIndex) => {
-                    const inBagCount = itemCountsById[item.id] ?? 0;
-                    const variants = item.variants ?? [];
-                    const hasVariants = variants.length > 0;
-                    const availableVariants = variants.filter(
-                      (v) =>
-                        v.isAvailable &&
-                        (v.stockQty === null || v.stockQty === undefined || v.stockQty > 0)
-                    );
-                    const isSoldOut = hasVariants
-                      ? availableVariants.length === 0
-                      : item.stockQty !== null &&
-                        item.stockQty !== undefined &&
-                        item.stockQty <= 0;
-                    const lowStockCount =
-                      !hasVariants &&
-                      !isSoldOut &&
-                      item.stockQty !== null &&
-                      item.stockQty !== undefined &&
-                      item.stockQty > 0 &&
-                      item.stockQty <= 5
-                        ? item.stockQty
-                        : null;
-                    const canQuickAdd =
-                      storeInfo?.isOpen !== false &&
-                      !isSoldOut &&
-                      !hasVariants &&
-                      (!item.modifierGroupIds || item.modifierGroupIds.length === 0);
-
-                    return (
-                      <div
-                        key={item.id}
-                        role="button"
-                        tabIndex={0}
-                        onClick={() => openProductModal(item)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault();
-                            openProductModal(item);
-                          }
-                        }}
-                        className="relative flex flex-col items-start text-left group rounded-2xl focus-visible:outline-2 focus-visible:outline-[var(--theme-primary)] active:scale-[0.98] transition-transform cursor-pointer"
-                      >
-                        <div className="relative w-full mb-2">
-                          <div className={isSoldOut ? 'opacity-55 grayscale-[30%]' : ''}>
-                            {item.imageUrl ? (
-                              <div className="w-full aspect-square rounded-2xl bg-[var(--theme-card)] border border-[var(--theme-border)] group-hover:border-[var(--theme-border-strong)] group-hover:shadow-[0_6px_18px_rgba(24,28,25,0.06)] transition-all duration-300 overflow-hidden">
-                                <img
-                                  src={item.imageUrl}
-                                  alt={item.title}
-                                  loading={categoryIndex === 0 && itemIndex < 4 ? 'eager' : 'lazy'}
-                                  decoding="async"
-                                  className="w-full h-full object-cover group-hover:scale-[1.07] transition-transform duration-300 ease-out will-change-transform motion-reduce:transform-none"
-                                />
-                              </div>
-                            ) : (
-                              <ProductIllustration type={item.illustration} />
-                            )}
-                          </div>
-
-                          {/* Top-left Status Badge (Sold Out / Low Stock) */}
-                          {isSoldOut ? (
-                            <span className="absolute top-2 left-2 z-10 px-2 py-0.5 rounded-full bg-[#181C19]/85 text-white text-[10px] font-bold tracking-wide">
-                              Sold Out
-                            </span>
-                          ) : lowStockCount !== null ? (
-                            <span className="absolute top-2 left-2 z-10 px-2 py-0.5 rounded-full bg-amber-500/95 text-white text-[10px] font-bold shadow-xs">
-                              Only {lowStockCount} left
-                            </span>
-                          ) : null}
-
-                          {/* Top-right In-Bag Count Badge */}
-                          {inBagCount > 0 && (
-                            <span
-                              aria-label={`${inBagCount} in bag`}
-                              className="absolute top-2 right-2 z-20 min-w-[22px] h-[22px] px-1.5 rounded-full bg-[var(--theme-primary)] text-white text-[10.5px] font-extrabold flex items-center justify-center shadow-xs tabular-nums transition-colors duration-200"
-                            >
-                              {inBagCount}
-                            </span>
-                          )}
-
-                          {/* Bottom-left Options Hint for Variant Products */}
-                          {hasVariants && !isSoldOut && (
-                            <span className="absolute bottom-2 left-2 z-10 px-2 py-0.5 rounded-full bg-white/92 backdrop-blur-xs border border-[var(--theme-border)] text-[10px] font-semibold text-[var(--theme-ink)] shadow-2xs">
-                              {variants.length} options
-                            </span>
-                          )}
-
-                          {/* Bottom-right 1-Tap Quick Add for Simple Products */}
-                          {canQuickAdd && (
+                          {searchQuery && (
                             <button
                               type="button"
-                              aria-label={`Quick add ${item.title} to bag`}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleQuickAdd(item);
-                              }}
-                              className="absolute bottom-2 right-2 z-20 w-8 h-8 rounded-full bg-white/95 hover:bg-[var(--theme-primary)] text-[var(--theme-primary)] hover:text-white border border-[var(--theme-border-strong)] shadow-sm flex items-center justify-center active:scale-90 transition-all cursor-pointer"
+                              aria-label="Clear search"
+                              onClick={() => setSearchQuery('')}
+                              className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--theme-subtle)] hover:text-[var(--theme-ink)] cursor-pointer"
                             >
-                              <Plus className="w-4 h-4 stroke-[2.5]" aria-hidden="true" />
+                              <X className="w-3.5 h-3.5" />
                             </button>
                           )}
                         </div>
+                      )}
 
-                        <span className="text-[10px] font-medium text-[var(--theme-subtle)] leading-tight">
-                          {item.tag}
-                        </span>
+                      {/* Compact Search Trigger (Mobile / Tablet / Mobile Frame) */}
+                      <button
+                        type="button"
+                        aria-label="Search products"
+                        onClick={() => setSearchOpen(true)}
+                        className={`${
+                          isMobileFrame ? 'flex' : 'flex lg:hidden'
+                        } w-8.5 h-8.5 border border-[var(--theme-border)] bg-[var(--theme-card)] hover:bg-[var(--theme-rail)] text-[var(--theme-muted)] hover:text-[var(--theme-ink)] items-center justify-center shrink-0 cursor-pointer`}
+                        style={{ borderRadius: 'var(--radius-btn)' }}
+                      >
+                        <Search className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            </div>
 
-                        <h3 className="mt-0.5 font-display text-[13.5px] font-bold text-[var(--theme-ink)] leading-[1.25] line-clamp-2 group-hover:text-[var(--theme-primary)] transition-colors">
-                          {item.title}
-                        </h3>
+            {/* Product Catalog Sections */}
+            <main className="max-w-[1240px] mx-auto w-full px-4 sm:px-6 lg:px-8 pt-8 pb-24">
+              {normalizedSearch && (
+                <div className="mb-6 flex items-center justify-between gap-2 pb-3 border-b border-[var(--theme-border)] text-[13px]">
+                  <span className="text-[var(--theme-muted)] truncate">
+                    {searchResultCount === 0 ? (
+                      <>No items matched “{searchQuery.trim()}”</>
+                    ) : (
+                      <>
+                        Showing{' '}
+                        <strong className="text-[var(--theme-ink)] tabular-nums">
+                          {searchResultCount}
+                        </strong>{' '}
+                        {searchResultCount === 1 ? 'result' : 'results'} for “{searchQuery.trim()}”
+                      </>
+                    )}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchQuery('');
+                      setSearchOpen(false);
+                    }}
+                    className="text-[12.5px] font-semibold text-[var(--theme-primary)] hover:underline cursor-pointer shrink-0"
+                  >
+                    Clear search
+                  </button>
+                </div>
+              )}
 
-                        {item.displayPrice && (
-                          <span className="mt-1 text-[13px] font-semibold text-[var(--theme-primary)] tabular-nums transition-colors duration-200">
-                            {item.displayPrice}
-                          </span>
-                        )}
+              {visibleCategories.length === 0 && !normalizedSearch && storefrontLoaded ? (
+                <div className="py-20 text-center space-y-2">
+                  <ShoppingBag className="w-7 h-7 text-[var(--theme-subtle)] mx-auto" />
+                  <p className="font-store-display text-[18px] font-bold text-[var(--theme-ink)]">
+                    No products available yet
+                  </p>
+                  <p className="text-[13px] text-[var(--theme-subtle)] max-w-xs mx-auto">
+                    This storefront is getting ready. Check back soon.
+                  </p>
+                </div>
+              ) : visibleCategories.length === 0 && normalizedSearch ? (
+                <div className="py-16 text-center space-y-1.5">
+                  <Search className="w-6 h-6 text-[var(--theme-subtle)] mx-auto" />
+                  <p className="font-store-display text-[17px] font-bold text-[var(--theme-ink)]">
+                    No matching products
+                  </p>
+                  <p className="text-[13px] text-[var(--theme-subtle)]">
+                    Try another keyword or clear search to browse all items.
+                  </p>
+                </div>
+              ) : null}
+
+              <div className="space-y-12">
+                {visibleCategories.map((category, categoryIndex) => (
+                  <section
+                    key={category.id}
+                    ref={(el) => {
+                      sectionRefs.current[category.id] = el;
+                    }}
+                    aria-labelledby={`cat-heading-${category.id}`}
+                  >
+                    {/* Optional Per-Section Banner */}
+                    {category.bannerImageUrl && (
+                      <div
+                        className="mb-5 w-full aspect-[16/5] max-h-[240px] overflow-hidden bg-[var(--theme-rail)] border border-[var(--theme-border)]"
+                        style={{ borderRadius: 'var(--radius-card)' }}
+                      >
+                        <img
+                          src={category.bannerImageUrl}
+                          alt={`${category.label} banner`}
+                          referrerPolicy="no-referrer"
+                          loading="lazy"
+                          className="w-full h-full object-cover"
+                        />
                       </div>
-                    );
-                  })}
+                    )}
+
+                    {/* Clean Editorial Section Header */}
+                    <div className="flex items-baseline justify-between gap-4 mb-5 pb-3 border-b border-[var(--theme-border)]">
+                      <h2
+                        id={`cat-heading-${category.id}`}
+                        className="font-store-display text-[20px] sm:text-[23px] font-bold text-[var(--theme-ink)] tracking-[-0.02em] leading-none"
+                      >
+                        {category.label}
+                      </h2>
+                      <span className="text-[12px] text-[var(--theme-subtle)] tabular-nums shrink-0">
+                        {category.items.length} {category.items.length === 1 ? 'item' : 'items'}
+                      </span>
+                    </div>
+
+                    {/* Customizable Product Grid / Lookbook / List / Specialty Cards */}
+                    <div className={productGridClass}>
+                      {category.items.map((item, itemIndex) => (
+                        <StorefrontProductCard
+                          key={item.id}
+                          item={item}
+                          cardConfig={config.productCard}
+                          inBagCount={itemCountsById[item.id] ?? 0}
+                          isStoreOpen={storeInfo?.isOpen !== false}
+                          eagerImage={categoryIndex === 0 && itemIndex < 4}
+                          onOpen={openProductModal}
+                          onQuickAdd={handleQuickAdd}
+                          onQuickDecrement={handleQuickDecrement}
+                        />
+                      ))}
+                    </div>
+                  </section>
+                ))}
+              </div>
+            </main>
+
+            {/* Quiet Editorial Footer */}
+            <footer className="border-t border-[var(--theme-border)] bg-[var(--theme-rail)]/50">
+              <div className="max-w-[1240px] mx-auto w-full px-4 sm:px-6 lg:px-8 py-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-[12.5px] text-[var(--theme-muted)]">
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                  <span className="font-store-display font-bold text-[var(--theme-ink)]">
+                    {storeInfo?.name || 'Atelier KL'}
+                  </span>
+                  <span aria-hidden="true" className="text-[var(--theme-border-strong)]">
+                    ·
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleCopyStoreUrl}
+                    className="inline-flex items-center gap-1 hover:text-[var(--theme-ink)] transition-colors cursor-pointer"
+                  >
+                    <span>{storeDisplayUrl}</span>
+                    {copiedUrl ? (
+                      <Check className="w-3.5 h-3.5 text-emerald-500" />
+                    ) : (
+                      <Copy className="w-3 h-3 opacity-70" />
+                    )}
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-4">
+                  <button
+                    type="button"
+                    onClick={() => setIsTrackerOpen(true)}
+                    className="hover:text-[var(--theme-ink)] transition-colors cursor-pointer"
+                  >
+                    Track Order
+                  </button>
+                  <a
+                    href={getAdminHref()}
+                    className="hover:text-[var(--theme-ink)] transition-colors"
+                  >
+                    Seller Dashboard
+                  </a>
                 </div>
               </div>
-              ))}
-              </div>
-            </section>
+            </footer>
           </div>
 
-          {/* Desktop Docked Order Form (Compact Ticket-Matched Width, Always Crisp White on Right) */}
-          <div className="hidden lg:flex lg:flex-col w-[340px] xl:w-[360px] shrink-0 border-l border-[var(--theme-border)] bg-white min-h-0">
-            <CartDrawer
-              variant="panel"
-              items={cartItems}
-              storeInfo={storeInfo}
-              itemsById={itemsById}
-              appliedPromoCode={appliedPromoCode}
-              showFirstAddInfo={showFirstAddInfo}
-              onDismissFirstAddInfo={() => setShowFirstAddInfo(false)}
-              onUpdateQty={updateCartItemQty}
-              onApplyPromo={setAppliedPromoCode}
-              onClearBag={() => setCartItems([])}
-              onOrderPlaced={handleOrderPlaced}
-              onClose={() => {}}
-            />
-          </div>
-        </div>
-      </main>
-
-      {/* ============================================================
-          STICKY FLOATING BOTTOM BAR (MOBILE / TABLET ONLY)
-         ============================================================ */}
-      <div className="lg:hidden fixed bottom-[max(14px,env(safe-area-inset-bottom))] inset-x-3.5 md:inset-x-auto md:left-1/2 md:-translate-x-1/2 md:w-[440px] z-30">
-        {totalBagCount > 0 ? (
-          <div className="rounded-2xl overflow-hidden shadow-[0_12px_30px_var(--theme-shadow)] border border-white/15">
-            {remainingForFreePostage !== null && (
+          {/* ============================================================
+              FLOATING BOTTOM STACK: CLOSEABLE INFO BOX + ORDER BAG BAR
+             ============================================================ */}
+          <div
+            className={`absolute bottom-[max(16px,env(safe-area-inset-bottom))] inset-x-4 z-30 space-y-2 ${
+              isMobileFrame ? '' : 'sm:inset-x-auto sm:right-6 sm:w-[360px]'
+            }`}
+          >
+            {/* Closeable Payment & Fulfillment Info Message Box */}
+            {showOrderInfoBubble && (
               <div
-                className={`px-3.5 py-1.5 border-b flex items-center gap-2 transition-colors ${
-                  remainingForFreePostage <= 0
-                    ? 'bg-emerald-50 border-emerald-200/80 text-emerald-800'
-                    : 'bg-[var(--theme-page)] border-[var(--theme-border)] text-[var(--theme-ink)]'
-                }`}
+                role="region"
+                aria-label="Payment and fulfillment information"
+                className="bg-[var(--theme-card)]/96 backdrop-blur-md border border-[var(--theme-border-strong)] shadow-[0_10px_28px_rgba(0,0,0,0.12)] px-3.5 py-3 text-[12px] text-[var(--theme-muted)] animate-sheet-up"
+                style={{ borderRadius: 'var(--radius-card)' }}
               >
-                {remainingForFreePostage <= 0 ? (
-                  <Check className="w-3.5 h-3.5 text-emerald-600 stroke-[2.6] shrink-0" aria-hidden="true" />
-                ) : (
-                  <Truck className="w-3.5 h-3.5 text-[var(--theme-primary)] shrink-0" aria-hidden="true" />
-                )}
-                <span className="text-[11.5px] leading-snug truncate">
-                  {remainingForFreePostage <= 0 ? (
-                    <span className="font-semibold">Free postage unlocked</span>
-                  ) : (
-                    <>
-                      Add{' '}
-                      <span className="font-bold text-[var(--theme-primary)] tabular-nums">
-                        {currency} {remainingForFreePostage.toFixed(2)}
-                      </span>{' '}
-                      more for free postage
-                    </>
-                  )}
-                </span>
+                <div className="flex items-start justify-between gap-2 mb-2">
+                  <span className="font-semibold text-[var(--theme-ink)] text-[12.5px] leading-snug">
+                    Payment &amp; Fulfillment Info
+                  </span>
+                  <button
+                    type="button"
+                    aria-label="Close payment and fulfillment info"
+                    onClick={handleDismissOrderInfoBubble}
+                    className="w-6 h-6 -mt-0.5 -mr-1 rounded-md hover:bg-[var(--theme-rail)] text-[var(--theme-subtle)] hover:text-[var(--theme-ink)] flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+
+                <div className="space-y-1.5 leading-snug">
+                  <div className="flex items-start gap-2">
+                    <QrCode
+                      className="w-3.5 h-3.5 text-[var(--theme-primary)] mt-0.5 shrink-0"
+                      aria-hidden="true"
+                    />
+                    <p className="min-w-0">
+                      <span className="font-semibold text-[var(--theme-ink)]">Payment: </span>
+                      <span>{paymentExplainer}</span>
+                    </p>
+                  </div>
+                  <div className="flex items-start gap-2">
+                    <Truck
+                      className="w-3.5 h-3.5 text-[var(--theme-primary)] mt-0.5 shrink-0"
+                      aria-hidden="true"
+                    />
+                    <p className="min-w-0">
+                      <span className="font-semibold text-[var(--theme-ink)]">Fulfillment: </span>
+                      <span>{fulfillmentExplainer}</span>
+                    </p>
+                  </div>
+                </div>
               </div>
             )}
 
-            <button
-              type="button"
-              aria-label={`Open order bag with ${totalBagCount} items totaling ${currency} ${bagSubtotal.toFixed(2)}`}
-              onClick={() => setIsCartOpen(true)}
-              className="w-full h-13 px-4 bg-[var(--theme-primary)] hover:bg-[var(--theme-primary-hover)] text-white flex items-center justify-between gap-3 active:scale-[0.99] transition-all cursor-pointer"
-            >
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div className="flex items-center -space-x-2 shrink-0">
-                  {bagThumbnails.slice(0, 3).map((thumb) => (
-                    <div
-                      key={thumb.id}
-                      title={thumb.title}
-                      className="w-8 h-8 rounded-full ring-2 ring-[var(--theme-primary)] bg-[var(--theme-card)] overflow-hidden flex items-center justify-center shrink-0"
-                    >
-                      {thumb.imageUrl ? (
-                        <img
-                          src={thumb.imageUrl}
-                          alt={thumb.title}
-                          className="w-full h-full object-cover"
-                        />
+            {totalBagCount > 0 ? (
+              <div
+                className="overflow-hidden shadow-[0_14px_32px_var(--theme-shadow)] border border-white/15"
+                style={{ borderRadius: 'var(--radius-card)' }}
+              >
+                {remainingForFreePostage !== null && (
+                  <div
+                    className={`px-3.5 py-1.5 border-b flex items-center gap-2 text-[11.5px] ${
+                      remainingForFreePostage <= 0
+                        ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                        : 'bg-[var(--theme-card)] border-[var(--theme-border)] text-[var(--theme-ink)]'
+                    }`}
+                  >
+                    {remainingForFreePostage <= 0 ? (
+                      <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                    ) : (
+                      <Truck className="w-3.5 h-3.5 text-[var(--theme-primary)] shrink-0" />
+                    )}
+                    <span className="truncate">
+                      {remainingForFreePostage <= 0 ? (
+                        <strong className="font-semibold">Free postage unlocked</strong>
                       ) : (
-                        <div className="w-8 h-8 [&>div]:!h-8 [&>div]:!w-8 [&>div]:!rounded-full [&_svg]:!w-6 [&_svg]:!h-6">
-                          <ProductIllustration type={thumb.illustration} />
-                        </div>
+                        <>
+                          Add{' '}
+                          <strong className="font-semibold tabular-nums">
+                            {currency} {remainingForFreePostage.toFixed(2)}
+                          </strong>{' '}
+                          for free postage
+                        </>
                       )}
-                    </div>
-                  ))}
-                  {bagThumbnails.length > 3 && (
-                    <span className="w-8 h-8 rounded-full ring-2 ring-[var(--theme-primary)] bg-white/20 text-white text-[10.5px] font-extrabold flex items-center justify-center tabular-nums shrink-0">
-                      +{bagThumbnails.length - 3}
                     </span>
-                  )}
-                </div>
-                <div className="flex flex-col items-start leading-tight min-w-0">
-                  <span className="text-[13px] font-bold">View Bag</span>
-                  <span className="text-[11px] text-white/80 tabular-nums">
-                    {totalBagCount} {totalBagCount === 1 ? 'item' : 'items'}
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  aria-label={`Open order bag with ${totalBagCount} items totaling ${currency} ${bagSubtotal.toFixed(2)}`}
+                  onClick={() => setIsCartOpen(true)}
+                  className="w-full h-13 px-4 bg-[var(--theme-primary)] hover:bg-[var(--theme-primary-hover)] text-[var(--theme-primary-ink)] flex items-center justify-between gap-3 active:scale-[0.99] transition-all cursor-pointer"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="flex items-center -space-x-2 shrink-0">
+                      {bagThumbnails.slice(0, 3).map((thumb) => (
+                        <div
+                          key={thumb.id}
+                          title={thumb.title}
+                          className="w-7.5 h-7.5 rounded-full ring-2 ring-[var(--theme-primary)] bg-[var(--theme-card)] overflow-hidden flex items-center justify-center shrink-0"
+                        >
+                          {thumb.imageUrl ? (
+                            <img
+                              src={thumb.imageUrl}
+                              alt={thumb.title}
+                              referrerPolicy="no-referrer"
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <div className="w-7.5 h-7.5 [&>div]:!h-7.5 [&>div]:!w-7.5 [&>div]:!rounded-full [&_svg]:!w-5 [&_svg]:!h-5">
+                              <ProductIllustration type={thumb.illustration} />
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                    <div className="flex flex-col items-start leading-tight min-w-0">
+                      <span className="text-[13px] font-bold">Order Bag</span>
+                      <span className="text-[11px] opacity-80 tabular-nums">
+                        {totalBagCount} {totalBagCount === 1 ? 'item' : 'items'}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span className="text-[14px] font-bold tabular-nums">
+                      {currency} {bagSubtotal.toFixed(2)}
+                    </span>
+                    <ChevronRight className="w-4 h-4 opacity-85" aria-hidden="true" />
+                  </div>
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                aria-label="Open order bag"
+                onClick={() => setIsCartOpen(true)}
+                className="w-full h-13 px-3.5 bg-[var(--theme-card)]/95 backdrop-blur-md hover:bg-[var(--theme-card)] border border-[var(--theme-border-strong)] shadow-[0_12px_28px_rgba(0,0,0,0.12)] flex items-center justify-between gap-3 active:scale-[0.99] transition-all cursor-pointer"
+                style={{ borderRadius: 'var(--radius-card)' }}
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span
+                    className="w-8.5 h-8.5 bg-[var(--theme-primary)] text-[var(--theme-primary-ink)] flex items-center justify-center shrink-0"
+                    style={{ borderRadius: 'var(--radius-btn)' }}
+                  >
+                    <ShoppingBag className="w-4 h-4" aria-hidden="true" />
                   </span>
+                  <div className="flex flex-col items-start leading-tight min-w-0">
+                    <span className="text-[13px] font-bold text-[var(--theme-ink)] truncate">
+                      Order Bag
+                    </span>
+                    <span className="text-[11px] text-[var(--theme-subtle)] truncate max-w-full">
+                      {fulfillmentSummary}
+                    </span>
+                  </div>
                 </div>
-              </div>
 
-              <div className="flex items-center gap-1.5 shrink-0">
-                <span className="text-[14px] font-extrabold tabular-nums">
-                  {currency} {bagSubtotal.toFixed(2)}
-                </span>
-                <ChevronRight className="w-4 h-4 opacity-85" aria-hidden="true" />
-              </div>
-            </button>
+                <div className="flex items-center gap-1 text-[12px] font-semibold text-[var(--theme-primary)] shrink-0 whitespace-nowrap">
+                  <span className="tabular-nums">0 items</span>
+                  <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
+                </div>
+              </button>
+            )}
           </div>
-        ) : (
-          <button
-            type="button"
-            aria-label="Open order form for fulfillment and payment info"
-            onClick={() => setIsCartOpen(true)}
-            className="w-full h-13 px-3.5 rounded-2xl bg-[var(--theme-page)]/95 backdrop-blur-sm hover:bg-white border border-[var(--theme-border-strong)] shadow-[0_10px_28px_rgba(24,28,25,0.10)] flex items-center justify-between gap-3 active:scale-[0.99] transition-all cursor-pointer"
-          >
-            <div className="flex items-center gap-2.5 min-w-0">
-              <span className="w-8 h-8 rounded-xl bg-[var(--theme-tint)] text-[var(--theme-primary)] flex items-center justify-center shrink-0">
-                <ShoppingBag className="w-4 h-4 stroke-[2.1]" aria-hidden="true" />
-              </span>
-              <div className="flex flex-col items-start leading-tight min-w-0">
-                <span className="text-[12.5px] font-semibold text-[var(--theme-ink)] truncate max-w-full">
-                  {emptyBarFulfillmentSummary}
-                </span>
-                <span className="text-[11px] text-[var(--theme-subtle)] truncate max-w-full">
-                  DuitNow QR · Bank Transfer
-                </span>
-              </div>
-            </div>
 
-            <div className="flex items-center gap-1 text-[12px] font-semibold text-[var(--theme-primary)] shrink-0 whitespace-nowrap">
-              <span>Order Info</span>
-              <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
+          {/* ============================================================
+              MODALS & ON-DEMAND DRAWERS
+             ============================================================ */}
+          {selectedProduct && (
+            <ProductSheet
+              product={selectedProduct}
+              modifiers={modifiers}
+              currency={storeInfo?.currency}
+              isStoreOpen={storeInfo?.isOpen ?? true}
+              popupConfig={config.popup}
+              onAddToBag={handleAddToBag}
+              onClose={closeProductModal}
+            />
+          )}
+
+          {isCartOpen && (
+            <div style={lightModalStyle}>
+              <CartDrawer
+                variant="modal"
+                items={cartItems}
+                storeInfo={storeInfo}
+                itemsById={itemsById}
+                appliedPromoCode={appliedPromoCode}
+                showFirstAddInfo={showFirstAddInfo}
+                onDismissFirstAddInfo={() => setShowFirstAddInfo(false)}
+                onUpdateQty={updateCartItemQty}
+                onApplyPromo={setAppliedPromoCode}
+                onClearBag={() => setCartItems([])}
+                onOrderPlaced={handleOrderPlaced}
+                onClose={() => setIsCartOpen(false)}
+              />
             </div>
-          </button>
-        )}
+          )}
+
+          {isTrackerOpen && (
+            <div style={lightModalStyle}>
+              <OrderTrackerModal
+                initialRef={recentOrderRef}
+                storeInfo={storeInfo}
+                onOrderFound={(tracked) => saveRecentOrderRef(tracked.queueNumber)}
+                onClose={() => setIsTrackerOpen(false)}
+              />
+            </div>
+          )}
+        </div>
       </div>
 
-      {/* ============================================================
-          MODALS: PRODUCT CUSTOMIZER, ORDER BAG
-         ============================================================ */}
-      {selectedProduct && (
-        <ProductSheet
-          product={selectedProduct}
-          modifiers={modifiers}
-          currency={storeInfo?.currency}
-          isStoreOpen={storeInfo?.isOpen ?? true}
-          onAddToBag={handleAddToBag}
-          onClose={closeProductModal}
-        />
-      )}
-
-      {isCartOpen && (
-        <div className="lg:hidden">
-          <CartDrawer
-            variant="modal"
-            items={cartItems}
-            storeInfo={storeInfo}
-            itemsById={itemsById}
-            appliedPromoCode={appliedPromoCode}
-            showFirstAddInfo={showFirstAddInfo}
-            onDismissFirstAddInfo={() => setShowFirstAddInfo(false)}
-            onUpdateQty={updateCartItemQty}
-            onApplyPromo={setAppliedPromoCode}
-            onClearBag={() => setCartItems([])}
-            onOrderPlaced={handleOrderPlaced}
-            onClose={() => setIsCartOpen(false)}
-          />
-        </div>
-      )}
-
-      {isTrackerOpen && (
-        <OrderTrackerModal
-          initialRef={recentOrderRef}
-          storeInfo={storeInfo}
-          onOrderFound={(tracked) => saveRecentOrderRef(tracked.queueNumber)}
-          onClose={() => setIsTrackerOpen(false)}
-        />
+      {/* Floating Right-Edge Studio Trigger (Outside Storefront Chrome) */}
+      {!isCustomizerOpen && (
+        <button
+          type="button"
+          onClick={() => setIsCustomizerOpen(true)}
+          aria-label="Open storefront customizer"
+          title="Customize storefront"
+          className="fixed right-0 top-1/2 -translate-y-1/2 z-40 h-10 pl-3 pr-3.5 rounded-l-xl bg-[#18181B] hover:bg-[#09090B] text-white border border-r-0 border-white/15 shadow-[0_8px_24px_rgba(0,0,0,0.22)] inline-flex items-center gap-2 text-[12px] font-semibold whitespace-nowrap transition-transform duration-150 hover:-translate-x-0.5 active:scale-[0.98] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#18181B]"
+        >
+          <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+          <span className="hidden sm:inline">Customize</span>
+        </button>
       )}
     </div>
   );

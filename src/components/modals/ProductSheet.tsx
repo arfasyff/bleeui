@@ -3,6 +3,7 @@ import { Check, ChevronLeft, ChevronRight, Minus, Plus, Share2, X } from 'lucide
 import { fetchProductDetail } from '../../lib/api';
 import { ProductStoryContent } from '../../lib/renderStory';
 import type { CartItem, MenuItem, ModifierGroup, ModifierOption } from '../../types/menu';
+import { DEFAULT_STOREFRONT_CONFIG, type StorefrontConfig } from '../../types/storefrontConfig';
 import { ProductIllustration } from '../illustrations/MenuIllustrations';
 
 interface ProductSheetProps {
@@ -10,6 +11,7 @@ interface ProductSheetProps {
   modifiers?: ModifierGroup[];
   currency?: string;
   isStoreOpen?: boolean;
+  popupConfig?: StorefrontConfig['popup'];
   onAddToBag: (item: Omit<CartItem, 'uid'>) => void;
   onClose: () => void;
 }
@@ -51,6 +53,7 @@ export const ProductSheet: React.FC<ProductSheetProps> = ({
   modifiers,
   currency = 'RM',
   isStoreOpen = true,
+  popupConfig = DEFAULT_STOREFRONT_CONFIG.popup,
   onAddToBag,
   onClose,
 }) => {
@@ -226,48 +229,54 @@ export const ProductSheet: React.FC<ProductSheetProps> = ({
     });
   };
 
-  const renderGallery = (isDesktop: boolean) => (
-    <div className={isDesktop ? 'flex flex-col gap-3' : 'shrink-0'}>
+  const renderGallery = (mode: 'split' | 'stacked') => (
+    <div className={mode === 'split' ? 'flex flex-col gap-3' : 'shrink-0'}>
       <div
         className={`relative w-full ${
-          isDesktop ? 'aspect-square rounded-2xl' : 'aspect-[4/3] rounded-t-2xl'
-        } bg-[var(--theme-card)] overflow-hidden flex items-center justify-center`}
+          mode === 'split' ? 'aspect-square' : 'aspect-[4/3]'
+        } bg-[var(--theme-rail)] overflow-hidden flex items-center justify-center`}
+        style={mode === 'split' ? { borderRadius: 'var(--radius-card)' } : undefined}
       >
         {activePhotoUrl ? (
           <img
             src={activePhotoUrl}
             alt={product.title}
+            referrerPolicy="no-referrer"
             className="w-full h-full object-cover"
           />
         ) : (
-          <div className="w-full h-full flex items-center justify-center [&>div]:!h-full [&>div]:!w-full [&>div]:!rounded-none [&_svg]:!w-32 [&_svg]:!h-32">
+          <div className="w-full h-full flex items-center justify-center [&>div]:!h-full [&>div]:!w-full [&>div]:!rounded-none [&>div]:!border-0 [&_svg]:!w-32 [&_svg]:!h-32">
             <ProductIllustration type={product.illustration} />
           </div>
         )}
 
-        {/* Mobile Floating Top-Right Share & Close Controls */}
-        {!isDesktop && (
+        {/* Stacked Top-Right Share & Close Controls */}
+        {mode === 'stacked' && (
           <div className="absolute top-3 right-3 z-20 flex items-center gap-1.5">
-            <button
-              type="button"
-              aria-label="Share product link"
-              onClick={handleShareProduct}
-              className="h-9 px-2.5 rounded-full bg-white/90 backdrop-blur-md border border-black/10 text-[#18181B] shadow-sm flex items-center gap-1 text-[11px] font-semibold cursor-pointer"
-            >
-              {copiedShare ? (
-                <>
-                  <Check className="w-3.5 h-3.5 text-emerald-600" />
-                  <span>Copied</span>
-                </>
-              ) : (
-                <Share2 className="w-4 h-4" />
-              )}
-            </button>
+            {popupConfig.showShare && (
+              <button
+                type="button"
+                aria-label="Share product link"
+                onClick={handleShareProduct}
+                className="h-9 px-2.5 bg-[var(--theme-card)]/90 backdrop-blur-md border border-[var(--theme-border)] text-[var(--theme-ink)] shadow-sm flex items-center gap-1 text-[11.5px] font-semibold cursor-pointer"
+                style={{ borderRadius: 'var(--radius-btn)' }}
+              >
+                {copiedShare ? (
+                  <>
+                    <Check className="w-3.5 h-3.5 text-emerald-500" />
+                    <span>Copied</span>
+                  </>
+                ) : (
+                  <Share2 className="w-4 h-4" />
+                )}
+              </button>
+            )}
             <button
               type="button"
               aria-label="Close product details"
               onClick={onClose}
-              className="w-9 h-9 rounded-full bg-white/90 backdrop-blur-md border border-black/10 text-[#18181B] shadow-sm flex items-center justify-center cursor-pointer"
+              className="w-9 h-9 bg-[var(--theme-card)]/90 backdrop-blur-md border border-[var(--theme-border)] text-[var(--theme-ink)] shadow-sm flex items-center justify-center cursor-pointer"
+              style={{ borderRadius: 'var(--radius-btn)' }}
             >
               <X className="w-4 h-4" />
             </button>
@@ -283,7 +292,7 @@ export const ProductSheet: React.FC<ProductSheetProps> = ({
               onClick={() =>
                 setActivePhotoIdx((i) => (i - 1 + galleryUrls.length) % galleryUrls.length)
               }
-              className="absolute left-2.5 top-1/2 -translate-y-1/2 z-10 w-8 h-8 rounded-full bg-white/90 hover:bg-white text-[#18181B] shadow-sm flex items-center justify-center cursor-pointer"
+              className="absolute left-2.5 top-1/2 -translate-y-1/2 z-10 w-8 h-8 rounded-full bg-[var(--theme-card)]/90 hover:bg-[var(--theme-card)] text-[var(--theme-ink)] shadow-sm flex items-center justify-center cursor-pointer"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
@@ -291,11 +300,11 @@ export const ProductSheet: React.FC<ProductSheetProps> = ({
               type="button"
               aria-label="Next photo"
               onClick={() => setActivePhotoIdx((i) => (i + 1) % galleryUrls.length)}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 z-10 w-8 h-8 rounded-full bg-white/90 hover:bg-white text-[#18181B] shadow-sm flex items-center justify-center cursor-pointer"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 z-10 w-8 h-8 rounded-full bg-[var(--theme-card)]/90 hover:bg-[var(--theme-card)] text-[var(--theme-ink)] shadow-sm flex items-center justify-center cursor-pointer"
             >
               <ChevronRight className="w-4 h-4" />
             </button>
-            <span className="absolute bottom-2.5 right-2.5 z-10 px-2 py-0.5 rounded-full bg-black/60 text-white text-[10.5px] font-semibold tabular-nums">
+            <span className="absolute bottom-2.5 right-2.5 z-10 px-2 py-0.5 rounded bg-black/65 text-white text-[10.5px] font-semibold tabular-nums">
               {safePhotoIdx + 1} / {galleryUrls.length}
             </span>
           </>
@@ -306,7 +315,7 @@ export const ProductSheet: React.FC<ProductSheetProps> = ({
       {galleryUrls.length > 1 && (
         <div
           className={`flex items-center gap-2 overflow-x-auto no-scrollbar ${
-            isDesktop ? '' : 'px-4 pt-3'
+            mode === 'split' ? '' : 'px-5 pt-3'
           }`}
         >
           {galleryUrls.map((url, idx) => (
@@ -315,13 +324,14 @@ export const ProductSheet: React.FC<ProductSheetProps> = ({
               type="button"
               onClick={() => setActivePhotoIdx(idx)}
               aria-label={`View photo ${idx + 1}`}
-              className={`w-14 h-14 rounded-xl overflow-hidden border-2 shrink-0 transition-all cursor-pointer ${
+              className={`w-14 h-14 overflow-hidden border-2 shrink-0 transition-all cursor-pointer ${
                 safePhotoIdx === idx
-                  ? 'border-[var(--theme-primary)] ring-1 ring-[var(--theme-primary)]'
+                  ? 'border-[var(--theme-primary)]'
                   : 'border-transparent opacity-70 hover:opacity-100'
               }`}
+              style={{ borderRadius: 'var(--radius-chip)' }}
             >
-              <img src={url} alt="" className="w-full h-full object-cover" />
+              <img src={url} alt="" referrerPolicy="no-referrer" className="w-full h-full object-cover" />
             </button>
           ))}
         </div>
@@ -333,59 +343,62 @@ export const ProductSheet: React.FC<ProductSheetProps> = ({
     <div className="space-y-4">
       {/* Title, Tag & Price */}
       <div>
-        {product.tag && (
-          <span className="inline-block text-[10.5px] font-semibold uppercase tracking-wide text-[var(--theme-subtle)] mb-1">
-            {product.tag}
-          </span>
-        )}
+        <div className="flex items-center gap-1.5 text-[12px] text-[var(--theme-subtle)] mb-1">
+          {product.tag && <span>{product.tag}</span>}
+          {!hasVariants && product.stockQty !== null && product.stockQty !== undefined && (
+            <>
+              {product.tag && <span aria-hidden="true">·</span>}
+              <span
+                className={
+                  product.stockQty === 0
+                    ? 'text-rose-500 font-medium'
+                    : product.stockQty <= 5
+                    ? 'text-amber-600 font-medium'
+                    : ''
+                }
+              >
+                {product.stockQty === 0
+                  ? 'Out of stock'
+                  : product.stockQty <= 5
+                  ? `Only ${product.stockQty} left`
+                  : `${product.stockQty} in stock`}
+              </span>
+            </>
+          )}
+        </div>
         <h3
           id="product-sheet-title"
-          className="font-display text-[21px] sm:text-[23px] font-extrabold text-[#18181B] leading-tight tracking-[-0.02em]"
+          className="font-store-display text-[22px] sm:text-[24px] font-bold text-[var(--theme-ink)] leading-tight tracking-[-0.02em]"
         >
           {product.title}
         </h3>
-        <div className="mt-1.5 flex items-center gap-2.5 flex-wrap">
-          <span className="font-display text-[18px] font-bold text-[var(--theme-primary)] tabular-nums">
+        <div className="mt-2">
+          <span className="font-store-display text-[19px] font-bold text-[var(--theme-primary)] tabular-nums">
             {currency} {unitPrice.toFixed(2)}
           </span>
-          {!hasVariants && product.stockQty !== null && product.stockQty !== undefined && (
-            <span
-              className={`inline-flex items-center text-[11px] font-semibold px-2 py-0.5 rounded-full ${
-                product.stockQty === 0
-                  ? 'bg-rose-50 text-rose-700 border border-rose-200'
-                  : product.stockQty <= 5
-                  ? 'bg-amber-50 text-amber-800 border border-amber-200'
-                  : 'bg-[#F4F4F5] text-[#52525B]'
-              }`}
-            >
-              {product.stockQty === 0
-                ? 'Out of stock'
-                : product.stockQty <= 5
-                ? `Only ${product.stockQty} left`
-                : `${product.stockQty} in stock`}
-            </span>
-          )}
         </div>
         {product.description && (
-          <p className="text-[13px] text-[#52525B] mt-2 leading-relaxed">{product.description}</p>
+          <p className="text-[13.5px] text-[var(--theme-muted)] mt-2.5 leading-relaxed">
+            {product.description}
+          </p>
         )}
       </div>
 
       {/* Variants */}
       {hasVariants && (
-        <div className="pt-3 border-t border-[#F4F4F5]">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-[12px] font-semibold text-[#18181B]">Select Option</span>
+        <div className="pt-4 border-t border-[var(--theme-border)]">
+          <div className="flex items-center justify-between mb-2.5">
+            <span className="text-[12.5px] font-semibold text-[var(--theme-ink)]">Select Option</span>
             {selectedVariant ? (
-              <span className="text-[11px] font-semibold text-[var(--theme-primary)] tabular-nums">
+              <span className="text-[12px] font-medium text-[var(--theme-muted)] tabular-nums">
                 {selectedVariant.label} · {currency} {(selectedVariant.priceSen / 100).toFixed(2)}
               </span>
             ) : (
-              <span className="text-[11px] font-semibold text-rose-600">Sold out</span>
+              <span className="text-[12px] font-semibold text-rose-500">Sold out</span>
             )}
           </div>
 
-          <div className="grid grid-cols-2 gap-1.5">
+          <div className="grid grid-cols-2 gap-2">
             {variants.map((v) => {
               const isSelected = selectedVariant?.id === v.id;
               return (
@@ -394,32 +407,33 @@ export const ProductSheet: React.FC<ProductSheetProps> = ({
                   type="button"
                   disabled={!v.isAvailable}
                   onClick={() => setSelectedVariantId(v.id)}
-                  className={`px-3 py-2.5 rounded-xl border text-left transition-all cursor-pointer disabled:cursor-not-allowed ${
+                  className={`px-3 py-2.5 border text-left transition-all cursor-pointer disabled:cursor-not-allowed ${
                     !v.isAvailable
-                      ? 'border-[#E4E4E7] bg-[#F4F4F5] text-[#A1A1AA] opacity-70'
+                      ? 'border-[var(--theme-border)] bg-[var(--theme-rail)] text-[var(--theme-subtle)] opacity-65'
                       : isSelected
-                      ? 'border-[var(--theme-primary)] bg-[var(--theme-tint)]/60 text-[#18181B] ring-1 ring-[var(--theme-primary)]'
-                      : 'border-[#E4E4E7] bg-white hover:bg-[var(--theme-rail)] text-[#3F3F46]'
+                      ? 'border-[var(--theme-primary)] bg-[var(--theme-tint)] text-[var(--theme-ink)]'
+                      : 'border-[var(--theme-border)] bg-[var(--theme-card)] hover:border-[var(--theme-border-strong)] text-[var(--theme-muted)]'
                   }`}
+                  style={{ borderRadius: 'var(--radius-btn)' }}
                 >
                   <div className="flex items-center justify-between gap-1">
                     <span className={`text-[12.5px] font-semibold truncate ${!v.isAvailable ? 'line-through' : ''}`}>
                       {v.label}
                     </span>
                     {!v.isAvailable && (
-                      <span className="text-[9.5px] font-bold uppercase px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 shrink-0">
+                      <span className="text-[10px] font-semibold text-rose-500 shrink-0">
                         Sold out
                       </span>
                     )}
                   </div>
                   <div className="flex items-center justify-between gap-1 mt-0.5">
-                    <span className="text-[11.5px] font-bold text-[var(--theme-primary)] tabular-nums">
+                    <span className="text-[12px] font-semibold text-[var(--theme-primary)] tabular-nums">
                       {currency} {(v.priceSen / 100).toFixed(2)}
                     </span>
                     {v.isAvailable && v.stockQty !== null && v.stockQty !== undefined && (
                       <span
-                        className={`text-[10px] font-semibold tabular-nums ${
-                          v.stockQty <= 5 ? 'text-amber-700' : 'text-[#71717A]'
+                        className={`text-[10.5px] tabular-nums ${
+                          v.stockQty <= 5 ? 'text-amber-600 font-medium' : 'text-[var(--theme-subtle)]'
                         }`}
                       >
                         {v.stockQty <= 5 ? `Only ${v.stockQty} left` : `${v.stockQty} left`}
@@ -440,15 +454,15 @@ export const ProductSheet: React.FC<ProductSheetProps> = ({
 
         if (isMulti) {
           return (
-            <div key={group.id} className="pt-3 border-t border-[#F4F4F5]">
-              <div className="flex items-center justify-between mb-1.5">
-                <span className="text-[12px] font-semibold text-[#18181B]">{group.name}</span>
-                <span className="text-[11px] text-[#71717A] tabular-nums">
+            <div key={group.id} className="pt-4 border-t border-[var(--theme-border)]">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-[12.5px] font-semibold text-[var(--theme-ink)]">{group.name}</span>
+                <span className="text-[11.5px] text-[var(--theme-subtle)] tabular-nums">
                   Optional{group.maxSelect > 0 ? ` · max ${group.maxSelect}` : ''}
                 </span>
               </div>
 
-              <div className="space-y-1.5">
+              <div className="space-y-2">
                 {group.options.map((opt) => {
                   const isSelected = chosenIds.includes(opt.id);
                   const atMax =
@@ -459,18 +473,19 @@ export const ProductSheet: React.FC<ProductSheetProps> = ({
                       type="button"
                       disabled={atMax}
                       onClick={() => handleToggleOption(group, opt.id)}
-                      className={`w-full px-3 py-2 rounded-xl border text-left flex items-center justify-between gap-2 transition-all cursor-pointer disabled:opacity-45 ${
+                      className={`w-full px-3 py-2.5 border text-left flex items-center justify-between gap-2 transition-all cursor-pointer disabled:opacity-45 ${
                         isSelected
-                          ? 'border-[var(--theme-primary)] bg-[var(--theme-tint)]/55 text-[#18181B]'
-                          : 'border-[#E4E4E7] bg-white hover:bg-[var(--theme-rail)] text-[#52525B]'
+                          ? 'border-[var(--theme-primary)] bg-[var(--theme-tint)] text-[var(--theme-ink)]'
+                          : 'border-[var(--theme-border)] bg-[var(--theme-card)] hover:bg-[var(--theme-rail)] text-[var(--theme-muted)]'
                       }`}
+                      style={{ borderRadius: 'var(--radius-btn)' }}
                     >
                       <span className="flex items-center gap-2 text-[12.5px] font-medium min-w-0">
                         <span
                           className={`w-4 h-4 rounded flex items-center justify-center border shrink-0 ${
                             isSelected
-                              ? 'bg-[var(--theme-primary)] border-[var(--theme-primary)] text-white'
-                              : 'border-[#D4D4D8] bg-white'
+                              ? 'bg-[var(--theme-primary)] border-[var(--theme-primary)] text-[var(--theme-primary-ink)]'
+                              : 'border-[var(--theme-border-strong)] bg-[var(--theme-card)]'
                           }`}
                         >
                           {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
@@ -478,7 +493,7 @@ export const ProductSheet: React.FC<ProductSheetProps> = ({
                         <span className="truncate">{opt.label}</span>
                       </span>
                       {opt.priceDeltaSen > 0 && (
-                        <span className="text-[11.5px] font-semibold text-[var(--theme-primary)] tabular-nums shrink-0">
+                        <span className="text-[12px] font-semibold text-[var(--theme-primary)] tabular-nums shrink-0">
                           {formatDelta(opt.priceDeltaSen, currency)}
                         </span>
                       )}
@@ -499,15 +514,20 @@ export const ProductSheet: React.FC<ProductSheetProps> = ({
             : 'grid-cols-2 sm:grid-cols-3';
 
         return (
-          <div key={group.id} className="pt-3 border-t border-[#F4F4F5]">
-            <div className="flex items-center justify-between mb-1.5">
-              <span className="text-[12px] font-semibold text-[#18181B]">{group.name}</span>
+          <div key={group.id} className="pt-4 border-t border-[var(--theme-border)]">
+            <div className="flex items-center justify-between mb-2">
+              <span className="text-[12.5px] font-semibold text-[var(--theme-ink)]">{group.name}</span>
               {activeOpt && (
-                <span className="text-[11px] text-[#71717A] tabular-nums">{activeOpt.label}</span>
+                <span className="text-[11.5px] text-[var(--theme-subtle)] tabular-nums">
+                  {activeOpt.label}
+                </span>
               )}
             </div>
 
-            <div className={`grid ${colsClass} gap-1 p-1 bg-[var(--theme-rail)] rounded-xl`}>
+            <div
+              className={`grid ${colsClass} gap-1 p-1 bg-[var(--theme-rail)]`}
+              style={{ borderRadius: 'var(--radius-btn)' }}
+            >
               {group.options.map((opt) => {
                 const isSelected = chosenIds.includes(opt.id);
                 return (
@@ -515,15 +535,16 @@ export const ProductSheet: React.FC<ProductSheetProps> = ({
                     key={opt.id}
                     type="button"
                     onClick={() => handleToggleOption(group, opt.id)}
-                    className={`min-h-[38px] px-2 py-1 rounded-lg text-[11.5px] font-semibold flex flex-col items-center justify-center leading-tight transition-all cursor-pointer ${
+                    className={`min-h-[40px] px-2 py-1 text-[12px] font-semibold flex flex-col items-center justify-center leading-tight transition-all cursor-pointer ${
                       isSelected
-                        ? 'bg-white text-[#18181B] shadow-[0_1px_2px_rgba(24,24,27,0.08)]'
-                        : 'text-[#52525B] hover:text-[#18181B]'
+                        ? 'bg-[var(--theme-card)] text-[var(--theme-ink)] shadow-xs'
+                        : 'text-[var(--theme-muted)] hover:text-[var(--theme-ink)]'
                     }`}
+                    style={{ borderRadius: 'calc(var(--radius-btn) - 2px)' }}
                   >
                     <span className="truncate max-w-full">{opt.shortLabel || opt.label}</span>
                     {opt.priceDeltaSen > 0 && (
-                      <span className="text-[10px] font-normal text-[#71717A] tabular-nums mt-0.5">
+                      <span className="text-[10.5px] font-normal text-[var(--theme-subtle)] tabular-nums mt-0.5">
                         {formatDelta(opt.priceDeltaSen, currency)}
                       </span>
                     )}
@@ -536,9 +557,9 @@ export const ProductSheet: React.FC<ProductSheetProps> = ({
       })}
 
       {/* Mini-Blog Long Description / Product Story */}
-      {longDescription && longDescription.trim() && (
-        <div className="pt-3.5 border-t border-[#E4E4E7]">
-          <span className="block text-[11px] font-bold uppercase tracking-wider text-[#71717A] mb-2">
+      {popupConfig.showStory && longDescription && longDescription.trim() && (
+        <div className="pt-4 border-t border-[var(--theme-border)]">
+          <span className="block text-[12px] font-semibold text-[var(--theme-subtle)] mb-2">
             About this product
           </span>
           <ProductStoryContent content={longDescription} />
@@ -546,38 +567,45 @@ export const ProductSheet: React.FC<ProductSheetProps> = ({
       )}
 
       {/* Special Request Note */}
-      <div className="pt-3 border-t border-[#F4F4F5]">
-        <label
-          htmlFor="order-note"
-          className="block text-[11.5px] font-medium text-[#52525B] mb-1"
-        >
-          Special Request <span className="text-[#A1A1AA] font-normal">· optional</span>
-        </label>
-        <input
-          id="order-note"
-          type="text"
-          maxLength={80}
-          value={notes}
-          onChange={(e) => setNotes(e.target.value)}
-          placeholder="Gift message, color preference, or note..."
-          className="w-full py-2 bg-transparent border-b border-[var(--theme-border)] text-[13px] text-[var(--theme-ink)] placeholder:text-[#A1A1AA] focus:outline-none focus:border-[var(--theme-primary)] transition-colors"
-        />
-      </div>
+      {popupConfig.showNotes && (
+        <div className="pt-4 border-t border-[var(--theme-border)]">
+          <label
+            htmlFor="order-note"
+            className="block text-[12px] font-medium text-[var(--theme-muted)] mb-1.5"
+          >
+            Special Request <span className="text-[var(--theme-subtle)] font-normal">· optional</span>
+          </label>
+          <input
+            id="order-note"
+            type="text"
+            maxLength={80}
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            placeholder="Gift message, color preference, or note..."
+            className="w-full h-10 px-3 bg-[var(--theme-rail)] border border-[var(--theme-border)] text-[13px] text-[var(--theme-ink)] placeholder:text-[var(--theme-subtle)] focus:outline-none focus:border-[var(--theme-primary)] transition-colors"
+            style={{ borderRadius: 'var(--radius-btn)' }}
+          />
+        </div>
+      )}
     </div>
   );
 
   const renderActionFooter = () => (
-    <div className="px-4 sm:px-6 pt-3 pb-[max(16px,env(safe-area-inset-bottom))] md:pb-5 border-t border-[#E4E4E7] flex items-center gap-3 shrink-0 bg-white">
-      <div className="flex items-center border border-[#D4D4D8] rounded-xl h-[46px] px-1">
+    <div className="px-5 pt-3.5 pb-[max(16px,env(safe-area-inset-bottom))] md:pb-5 border-t border-[var(--theme-border)] flex items-center gap-3 shrink-0 bg-[var(--theme-card)]">
+      <div
+        className="flex items-center border border-[var(--theme-border-strong)] h-[46px] px-1 bg-[var(--theme-card)]"
+        style={{ borderRadius: 'var(--radius-btn)' }}
+      >
         <button
           type="button"
           aria-label="Decrease quantity"
           onClick={() => setQty((q) => Math.max(1, q - 1))}
-          className="w-9 h-9 rounded-lg hover:bg-[var(--theme-rail)] text-[#18181B] flex items-center justify-center transition-colors cursor-pointer"
+          className="w-9 h-9 hover:bg-[var(--theme-rail)] text-[var(--theme-ink)] flex items-center justify-center transition-colors cursor-pointer"
+          style={{ borderRadius: 'var(--radius-chip)' }}
         >
           <Minus className="w-3.5 h-3.5" />
         </button>
-        <span className="w-7 text-center text-[13px] font-semibold text-[#18181B] tabular-nums">
+        <span className="w-7 text-center text-[13.5px] font-semibold text-[var(--theme-ink)] tabular-nums">
           {qty}
         </span>
         <button
@@ -591,7 +619,8 @@ export const ProductSheet: React.FC<ProductSheetProps> = ({
                 : q + 1
             );
           }}
-          className="w-9 h-9 rounded-lg hover:bg-[var(--theme-rail)] text-[#18181B] flex items-center justify-center transition-colors cursor-pointer"
+          className="w-9 h-9 hover:bg-[var(--theme-rail)] text-[var(--theme-ink)] flex items-center justify-center transition-colors cursor-pointer"
+          style={{ borderRadius: 'var(--radius-chip)' }}
         >
           <Plus className="w-3.5 h-3.5" />
         </button>
@@ -601,7 +630,8 @@ export const ProductSheet: React.FC<ProductSheetProps> = ({
         type="button"
         disabled={isUnavailable}
         onClick={handleConfirm}
-        className="flex-1 h-[46px] px-4 rounded-xl bg-[var(--theme-primary)] hover:bg-[var(--theme-primary-hover)] active:scale-[0.99] transition-all text-white text-[13px] font-semibold flex items-center justify-between cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+        className="flex-1 h-[46px] px-4 bg-[var(--theme-primary)] hover:bg-[var(--theme-primary-hover)] active:scale-[0.99] transition-all text-[var(--theme-primary-ink)] text-[13.5px] font-semibold flex items-center justify-between cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+        style={{ borderRadius: 'var(--radius-btn)' }}
       >
         <span>{!isStoreOpen ? 'Store Closed' : isUnavailable ? 'Sold Out' : 'Add to Bag'}</span>
         {!isUnavailable && (
@@ -613,68 +643,135 @@ export const ProductSheet: React.FC<ProductSheetProps> = ({
     </div>
   );
 
+  // =========================================================================
+  // STYLE A: RIGHT SIDE DRAWER (Desktop) / Bottom Sheet (Mobile)
+  // =========================================================================
+  if (popupConfig.style === 'drawer') {
+    return (
+      <div
+        className="fixed inset-0 z-50 bg-black/45 backdrop-blur-[2px] flex flex-col justify-end md:flex-row md:justify-end"
+        onClick={onClose}
+      >
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="product-sheet-title"
+          className="bg-[var(--theme-card)] text-[var(--theme-ink)] flex flex-col shadow-[0_24px_60px_rgba(0,0,0,0.28)] animate-sheet-up md:animate-drawer-left rounded-t-2xl md:rounded-none w-full md:w-[460px] md:max-w-[92vw] h-[90dvh] md:h-dvh overflow-hidden border-l border-[var(--theme-border)]"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="flex-1 overflow-y-auto no-scrollbar">
+            {renderGallery('stacked')}
+            <div className="px-5 py-5">{renderDetailsBody()}</div>
+          </div>
+          {renderActionFooter()}
+        </div>
+      </div>
+    );
+  }
+
+  // =========================================================================
+  // STYLE B: COMPACT QUICK-VIEW SHEET (Single-column centered)
+  // =========================================================================
+  if (popupConfig.style === 'compact') {
+    return (
+      <div
+        className="fixed inset-0 z-50 bg-black/45 backdrop-blur-[2px] flex flex-col justify-end md:justify-center md:items-center md:p-6"
+        onClick={onClose}
+      >
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="product-sheet-title"
+          className="bg-[var(--theme-card)] text-[var(--theme-ink)] flex flex-col shadow-[0_24px_60px_rgba(0,0,0,0.26)] animate-sheet-up w-full md:max-w-[440px] max-h-[88dvh] overflow-hidden border border-[var(--theme-border)]"
+          style={{ borderRadius: 'var(--radius-modal)' }}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="flex-1 overflow-y-auto no-scrollbar">
+            {renderGallery('stacked')}
+            <div className="px-5 py-4">{renderDetailsBody()}</div>
+          </div>
+          {renderActionFooter()}
+        </div>
+      </div>
+    );
+  }
+
+  // =========================================================================
+  // STYLE C: CENTERED MODAL (Split Left Image or Top Image on Desktop)
+  // =========================================================================
+  const useSplitDesktop = popupConfig.imagePosition === 'left';
+
   return (
     <div
-      className="fixed inset-0 z-50 bg-[#18181B]/45 backdrop-blur-[2px] flex flex-col justify-end md:justify-center md:items-center md:p-6"
+      className="fixed inset-0 z-50 bg-black/45 backdrop-blur-[2px] flex flex-col justify-end md:justify-center md:items-center md:p-6"
       onClick={onClose}
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="product-sheet-title"
-        className="bg-white flex flex-col shadow-[0_24px_60px_rgba(24,24,27,0.2)] animate-sheet-up rounded-t-2xl md:rounded-2xl w-full md:max-w-[820px] h-[92dvh] md:h-[620px] md:max-h-[88dvh] overflow-hidden"
+        className={`bg-[var(--theme-card)] text-[var(--theme-ink)] flex flex-col shadow-[0_24px_60px_rgba(0,0,0,0.26)] animate-sheet-up w-full ${
+          useSplitDesktop ? 'md:max-w-[840px] md:h-[620px]' : 'md:max-w-[540px]'
+        } h-[92dvh] md:max-h-[88dvh] overflow-hidden border border-[var(--theme-border)]`}
+        style={{ borderRadius: 'var(--radius-modal)' }}
         onClick={(e) => e.stopPropagation()}
       >
-        {/* MOBILE LAYOUT (< md): Big swipeable top gallery + scrollable story + sticky footer */}
-        <div className="flex flex-col h-full md:hidden">
+        {/* Mobile & Top-Image Modal */}
+        <div className={`flex flex-col h-full ${useSplitDesktop ? 'md:hidden' : ''}`}>
           <div className="flex-1 overflow-y-auto no-scrollbar">
-            {renderGallery(false)}
-            <div className="px-4 py-4">{renderDetailsBody()}</div>
+            {renderGallery('stacked')}
+            <div className="px-5 py-5">{renderDetailsBody()}</div>
           </div>
           {renderActionFooter()}
         </div>
 
-        {/* DESKTOP LAYOUT (md+): 2-Column Split Modal (Left Big Gallery, Right Scrollable Story + Footer) */}
-        <div className="hidden md:grid md:grid-cols-12 h-full min-h-0">
-          <div className="md:col-span-6 p-5 bg-[#FAFAFA] border-r border-[#E4E4E7] flex flex-col justify-center overflow-y-auto no-scrollbar">
-            {renderGallery(true)}
-          </div>
+        {/* Desktop 2-Column Split Modal */}
+        {useSplitDesktop && (
+          <div className="hidden md:grid md:grid-cols-12 h-full min-h-0">
+            <div className="md:col-span-6 p-6 bg-[var(--theme-rail)] border-r border-[var(--theme-border)] flex flex-col justify-center overflow-y-auto no-scrollbar">
+              {renderGallery('split')}
+            </div>
 
-          <div className="md:col-span-6 flex flex-col h-full min-h-0">
-            <div className="px-6 pt-4 pb-2 flex items-center justify-end gap-1 shrink-0">
-              <button
-                type="button"
-                aria-label="Share product link"
-                title="Copy or share direct product link"
-                onClick={handleShareProduct}
-                className="h-9 px-2.5 rounded-full hover:bg-[var(--theme-rail)] flex items-center justify-center gap-1 text-[#52525B] hover:text-[var(--theme-primary)] transition-colors cursor-pointer"
-              >
-                {copiedShare ? (
-                  <>
-                    <Check className="w-3.5 h-3.5 text-emerald-600" />
-                    <span className="text-[11px] font-semibold text-emerald-700">Copied</span>
-                  </>
-                ) : (
-                  <Share2 className="w-4 h-4" />
+            <div className="md:col-span-6 flex flex-col h-full min-h-0">
+              <div className="px-6 pt-4 pb-2 flex items-center justify-end gap-1 shrink-0">
+                {popupConfig.showShare && (
+                  <button
+                    type="button"
+                    aria-label="Share product link"
+                    title="Copy or share direct product link"
+                    onClick={handleShareProduct}
+                    className="h-9 px-2.5 hover:bg-[var(--theme-rail)] flex items-center justify-center gap-1 text-[var(--theme-muted)] hover:text-[var(--theme-primary)] transition-colors cursor-pointer"
+                    style={{ borderRadius: 'var(--radius-btn)' }}
+                  >
+                    {copiedShare ? (
+                      <>
+                        <Check className="w-3.5 h-3.5 text-emerald-500" />
+                        <span className="text-[11px] font-semibold text-emerald-600">Copied</span>
+                      </>
+                    ) : (
+                      <Share2 className="w-4 h-4" />
+                    )}
+                  </button>
                 )}
-              </button>
-              <button
-                type="button"
-                aria-label="Close product details"
-                onClick={onClose}
-                className="w-9 h-9 rounded-full hover:bg-[var(--theme-rail)] flex items-center justify-center text-[#71717A] hover:text-[#18181B] transition-colors cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
+                <button
+                  type="button"
+                  aria-label="Close product details"
+                  onClick={onClose}
+                  className="w-9 h-9 hover:bg-[var(--theme-rail)] flex items-center justify-center text-[var(--theme-subtle)] hover:text-[var(--theme-ink)] transition-colors cursor-pointer"
+                  style={{ borderRadius: 'var(--radius-btn)' }}
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
 
-            <div className="flex-1 overflow-y-auto px-6 pb-5 no-scrollbar">
-              {renderDetailsBody()}
-            </div>
+              <div className="flex-1 overflow-y-auto px-6 pb-5 no-scrollbar">
+                {renderDetailsBody()}
+              </div>
 
-            {renderActionFooter()}
+              {renderActionFooter()}
+            </div>
           </div>
-        </div>
+        )}
       </div>
     </div>
   );

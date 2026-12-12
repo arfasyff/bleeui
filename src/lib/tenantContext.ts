@@ -19,6 +19,11 @@ export function getStorefrontHref(): string {
   return slug ? `/s/${slug}` : '/';
 }
 
+export function getAdminHref(): string {
+  const slug = getPathStoreSlug();
+  return slug ? `/s/${slug}/admin` : '/admin';
+}
+
 export function isAdminPath(pathname = window.location.pathname): boolean {
   return pathname.startsWith('/admin') || /^\/s\/[a-z0-9-]+\/admin(?:\/|$)/i.test(pathname);
 }

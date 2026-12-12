@@ -38,6 +38,7 @@ const updateSettingsSchema = z.object({
   themeId: z.string().max(40).optional(),
   bgTheme: z.enum(['white', 'cream', 'stone', 'sage', 'blush']).optional(),
   heroStyle: z.enum(['classic', 'centered', 'card', 'compact']).optional(),
+  storefrontConfig: z.record(z.string(), z.unknown()).nullable().optional(),
   heroImageUrl: z.string().nullable().optional(),
   heroSubtitle: z.string().max(300).nullable().optional(),
   liveNotice: z.string().max(300).nullable().optional(),
@@ -82,8 +83,12 @@ adminSettingsRoutes.patch('/settings', requireAdmin(['owner', 'manager']), async
     return c.json({ error: parsed.error.issues[0]?.message || 'Invalid settings payload' }, 400);
   }
 
+  const { storefrontConfig, ...rest } = parsed.data;
   const updateData: Partial<typeof stores.$inferInsert> = {
-    ...parsed.data,
+    ...rest,
+    ...(storefrontConfig !== undefined
+      ? { storefrontConfig: storefrontConfig ? JSON.stringify(storefrontConfig) : null }
+      : {}),
     updatedAt: nowIso(),
   };
 

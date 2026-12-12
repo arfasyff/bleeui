@@ -1,9 +1,9 @@
-import React, { useMemo, useState } from 'react';
-import { Clock, MapPin, Package, Share2 } from 'lucide-react';
-import { WhatsAppIcon } from './icons/WhatsAppIcon';
+import React, { useEffect, useMemo, useState } from 'react';
+import { ArrowDownRight, ArrowUpRight, Clock, MapPin, Share2 } from 'lucide-react';
+import { ProductIllustration } from './illustrations/MenuIllustrations';
 import { PWAInstallButton } from './PWAInstallButton';
-import { buildWhatsAppUrl } from '../lib/whatsapp';
-import type { CategoryId, MenuCategory, StoreInfo } from '../types/menu';
+import type { CategoryId, MenuCategory, MenuItem, StoreInfo } from '../types/menu';
+import { DEFAULT_STOREFRONT_CONFIG, type StorefrontConfig } from '../types/storefrontConfig';
 
 export interface StoreSocialLink {
   id: string;
@@ -15,7 +15,10 @@ export interface StoreSocialLink {
 interface StoreHeroProps {
   storeInfo: StoreInfo | null;
   categories: MenuCategory[];
+  heroConfig?: StorefrontConfig['hero'];
   onSelectCategory?: (categoryId: CategoryId) => void;
+  onSelectProduct?: (item: MenuItem) => void;
+  onExploreCatalog?: () => void;
   socialLinks?: StoreSocialLink[];
   recentOrderRef?: string | null;
   onOpenTracker?: () => void;
@@ -51,24 +54,39 @@ function extractShortArea(address?: string | null): string | null {
 
 export const StoreHero: React.FC<StoreHeroProps> = ({
   storeInfo,
+  categories,
+  heroConfig = DEFAULT_STOREFRONT_CONFIG.hero,
+  onSelectCategory,
+  onSelectProduct,
+  onExploreCatalog,
   socialLinks = [],
-  recentOrderRef,
-  onOpenTracker,
   onShareStore,
   onInstalled,
 }) => {
   const [coverError, setCoverError] = useState(false);
 
-  const storeName = storeInfo?.name?.trim() || 'Store';
+  useEffect(() => {
+    setCoverError(false);
+  }, [storeInfo?.heroImageUrl]);
+
+  const storeName = storeInfo?.name?.trim() || 'Atelier KL';
   const isOpen = storeInfo?.isOpen !== false;
-  const bio = storeInfo?.heroSubtitle?.trim() || null;
-  const liveNotice = storeInfo?.liveNotice?.trim() || null;
-  const coverUrl = !coverError && storeInfo?.heroImageUrl ? storeInfo.heroImageUrl : null;
+  const bio = heroConfig.showBio ? storeInfo?.heroSubtitle?.trim() || null : null;
+  const liveNotice = heroConfig.showLiveNotice ? storeInfo?.liveNotice?.trim() || null : null;
+  const coverUrl =
+    heroConfig.showCover && !coverError && storeInfo?.heroImageUrl
+      ? storeInfo.heroImageUrl
+      : null;
   const initials = useMemo(() => getStoreInitials(storeName), [storeName]);
 
+  const totalItemCount = useMemo(
+    () => categories.reduce((sum, cat) => sum + cat.items.length, 0),
+    [categories]
+  );
+
   const shortArea = useMemo(
-    () => extractShortArea(storeInfo?.pickupAddress),
-    [storeInfo?.pickupAddress]
+    () => (heroConfig.showLocation ? extractShortArea(storeInfo?.pickupAddress) : null),
+    [heroConfig.showLocation, storeInfo?.pickupAddress]
   );
 
   const mapsUrl =
@@ -82,206 +100,834 @@ export const StoreHero: React.FC<StoreHeroProps> = ({
         )}`
       : null;
 
-  const hasWhatsApp = Boolean(storeInfo?.pickupPhone?.trim());
+  const ctaLabel = heroConfig.ctaLabel.trim() || 'Explore Collection';
+  const currency = storeInfo?.currency || 'RM';
 
-  return (
-    <header aria-label={`${storeName} store profile`} className="pb-3.5">
-      {/* Full-Width Cover Photo Banner */}
-      <div className="relative w-full h-[136px] sm:h-[220px] md:h-[260px] lg:h-[300px] overflow-hidden border-b border-[var(--theme-border)] bg-[var(--theme-rail)]">
-        {coverUrl ? (
-          <>
-            <img
-              src={coverUrl}
-              alt={`${storeName} cover`}
-              loading="eager"
-              decoding="async"
-              onError={() => setCoverError(true)}
-              className="w-full h-full object-cover object-center"
-            />
-            <div
-              aria-hidden="true"
-              className="absolute inset-0 bg-gradient-to-t from-black/20 via-transparent to-black/5 pointer-events-none"
-            />
-          </>
-        ) : (
-          <div
-            aria-hidden="true"
-            className="w-full h-full bg-gradient-to-br from-[var(--theme-primary)] via-[var(--theme-banner-end)] to-[var(--theme-primary)] opacity-90"
-          />
-        )}
+  const featuredProducts = useMemo(() => {
+    const all = categories.flatMap((c) => c.items);
+    const withImages = all.filter((item) => Boolean(item.imageUrl));
+    return withImages.length > 0 ? withImages.slice(0, 3) : all.slice(0, 3);
+  }, [categories]);
 
-        {/* Track Order Button Docked Inside Cover Photo Top-Right */}
-        {onOpenTracker && (
-          <button
-            type="button"
-            onClick={onOpenTracker}
-            aria-label={recentOrderRef ? `Track order #${recentOrderRef}` : 'Track order'}
-            title={recentOrderRef ? `Track order #${recentOrderRef}` : 'Track order'}
-            className="absolute top-3 right-3.5 sm:top-3.5 sm:right-5 z-10 h-8 px-3 rounded-full bg-white/90 hover:bg-white backdrop-blur-md border border-black/10 shadow-[0_2px_10px_rgba(24,28,25,0.10)] text-[#18181B] text-[11.5px] font-semibold inline-flex items-center gap-1.5 active:scale-95 transition-all cursor-pointer whitespace-nowrap"
-          >
-            {recentOrderRef ? (
-              <span
-                className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0"
-                aria-hidden="true"
-              />
-            ) : (
-              <Package className="w-3.5 h-3.5 stroke-[2.1] text-[var(--theme-primary)] shrink-0" aria-hidden="true" />
-            )}
-            <span className="tabular-nums">
-              {recentOrderRef ? `Track #${recentOrderRef}` : 'Track Order'}
-            </span>
-          </button>
-        )}
-      </div>
+  const spotlightProduct = featuredProducts[0] ?? null;
 
-      {/* Overlapping Circular Profile Picture + Store Details */}
-      <div className="px-3.5 md:px-7">
-        <div className="relative z-10 -mt-[44px] sm:-mt-[54px] flex items-end justify-between gap-3">
-          {/* Big Circular Profile Picture Overlapping Cover Photo */}
-          <div className="relative shrink-0">
-            <div className="w-[88px] h-[88px] sm:w-[108px] sm:h-[108px] rounded-full bg-[var(--theme-page)] p-[4px] shadow-[0_6px_22px_rgba(24,28,25,0.10)]">
-              <div
-                className={`w-full h-full rounded-full p-[2.5px] border-2 transition-colors ${
-                  isOpen ? 'border-[var(--theme-primary)]' : 'border-[var(--theme-border-strong)]'
-                }`}
-              >
-                <div className="w-full h-full rounded-full overflow-hidden bg-[var(--theme-primary)] text-white flex items-center justify-center select-none">
-                  <span
-                    aria-hidden="true"
-                    className="font-display text-[26px] sm:text-[32px] font-bold tracking-tight"
-                  >
-                    {initials}
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* Live Status Indicator Dot */}
-            <span
-              title={isOpen ? 'Open for orders' : 'Currently closed'}
-              aria-label={isOpen ? 'Open for orders' : 'Currently closed'}
-              className={`absolute bottom-1.5 right-1.5 w-3.5 h-3.5 rounded-full ring-[2.5px] ring-white ${
-                isOpen ? 'bg-emerald-500' : 'bg-[#A1A1AA]'
-              }`}
-            />
-          </div>
-
-          {/* Right-Aligned WhatsApp, Social Links, Install & Share on Same Line Below Cover Edge */}
-          <div className="flex flex-wrap items-center justify-end gap-1.5 pb-1 min-w-0">
-            {hasWhatsApp && (
-              <a
-                href={buildWhatsAppUrl(
-                  `Hi ${storeName}, I need help with an order.`,
-                  storeInfo!.pickupPhone!
-                )}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label="Chat on WhatsApp"
-                title="Chat on WhatsApp"
-                className="w-8 h-8 md:w-auto md:px-2.5 rounded-full bg-white hover:bg-[var(--theme-rail)] border border-[var(--theme-border-strong)] text-[var(--theme-muted)] hover:text-[var(--theme-ink)] text-[11.5px] font-medium inline-flex items-center justify-center gap-1.5 active:scale-95 transition-all shrink-0 whitespace-nowrap"
-              >
-                <WhatsAppIcon className="w-3.5 h-3.5 text-[#25D366] shrink-0" />
-                <span className="hidden md:inline">WhatsApp</span>
-              </a>
-            )}
-            {socialLinks.map((link) => (
-              <a
-                key={link.id}
-                href={link.href}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label={link.label}
-                title={link.label}
-                className="w-8 h-8 md:w-auto md:px-2.5 rounded-full bg-white hover:bg-[var(--theme-rail)] border border-[var(--theme-border-strong)] text-[var(--theme-muted)] hover:text-[var(--theme-ink)] text-[11.5px] font-medium inline-flex items-center justify-center gap-1.5 active:scale-95 transition-all shrink-0 whitespace-nowrap"
-              >
-                {link.icon}
-                <span className="hidden md:inline">{link.label}</span>
-              </a>
-            ))}
-            <PWAInstallButton variant="compact" onInstalled={onInstalled} />
-            {onShareStore && (
-              <button
-                type="button"
-                onClick={onShareStore}
-                aria-label="Share store link"
-                title="Share store link"
-                className="w-8 h-8 rounded-full bg-white hover:bg-[var(--theme-rail)] border border-[var(--theme-border-strong)] text-[var(--theme-muted)] hover:text-[var(--theme-ink)] flex items-center justify-center active:scale-95 transition-all cursor-pointer shrink-0"
-              >
-                <Share2 className="w-3.5 h-3.5 stroke-[2.1]" aria-hidden="true" />
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* Store Name + Live Status */}
-        <div className="mt-3 flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
-          <h1 className="font-display text-[21px] sm:text-[24px] font-bold tracking-[-0.025em] text-[var(--theme-ink)] leading-tight truncate">
-            {storeName}
-          </h1>
-          <span className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold shrink-0">
-            <span
-              className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                isOpen ? 'bg-emerald-500 animate-pulse' : 'bg-[#A1A1AA]'
-              }`}
-              aria-hidden="true"
-            />
-            <span className={isOpen ? 'text-emerald-700' : 'text-[var(--theme-subtle)]'}>
-              {isOpen ? 'Open now' : 'Closed'}
-            </span>
+  const renderNoticeBar = (className = 'mt-5') => {
+    if (!isOpen) {
+      return (
+        <div
+          className={`${className} px-3.5 py-2.5 bg-[var(--theme-rail)] border border-[var(--theme-border)] flex items-center gap-2 text-[12.5px] text-[var(--theme-muted)]`}
+          style={{ borderRadius: 'var(--radius-btn)' }}
+        >
+          <Clock className="w-3.5 h-3.5 text-[var(--theme-subtle)] shrink-0" aria-hidden="true" />
+          <span className="truncate">
+            Currently closed for new orders — browse the catalog or message us on WhatsApp.
           </span>
         </div>
+      );
+    }
+    if (!liveNotice) return null;
+    return (
+      <div
+        className={`${className} px-3.5 py-2.5 bg-[var(--theme-rail)] border border-[var(--theme-border)] flex items-center gap-2 text-[12.5px] text-[var(--theme-muted)]`}
+        style={{ borderRadius: 'var(--radius-btn)' }}
+      >
+        <span className="font-semibold text-[var(--theme-ink)] shrink-0">Notice</span>
+        <span className="text-[var(--theme-border-strong)] shrink-0" aria-hidden="true">
+          ·
+        </span>
+        <p className="truncate">{liveNotice}</p>
+      </div>
+    );
+  };
 
-        {/* Concise Seller Bio */}
-        {bio && (
-          <p className="mt-1 text-[13px] text-[var(--theme-muted)] leading-snug line-clamp-2 max-w-xl">
-            {bio}
-          </p>
-        )}
+  const renderMetaLine = (inverted = false) => {
+    const textCls = inverted ? 'text-white/80' : 'text-[var(--theme-subtle)]';
+    const sepCls = inverted ? 'text-white/40' : 'text-[var(--theme-border-strong)]';
+    const linkCls = inverted
+      ? 'text-white/90 hover:text-white underline-offset-2 hover:underline'
+      : 'text-[var(--theme-muted)] hover:text-[var(--theme-ink)] underline-offset-2 hover:underline';
 
-        {/* Location Anchor */}
+    return (
+      <div className={`flex flex-wrap items-center gap-x-2 gap-y-1 text-[12.5px] ${textCls}`}>
+        <span className={`font-medium ${inverted ? 'text-white' : 'text-[var(--theme-ink)]'}`}>
+          {isOpen ? 'Open for orders' : 'Closed'}
+        </span>
         {shortArea && (
-          <div className="mt-1.5 text-[12px] text-[var(--theme-subtle)]">
+          <>
+            <span className={sepCls} aria-hidden="true">
+              ·
+            </span>
             {mapsUrl ? (
               <a
                 href={mapsUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 text-[var(--theme-muted)] hover:text-[var(--theme-ink)] hover:underline underline-offset-2 transition-colors"
+                className={`inline-flex items-center gap-1 transition-colors ${linkCls}`}
               >
-                <MapPin className="w-3.5 h-3.5 text-[var(--theme-subtle)] shrink-0" aria-hidden="true" />
+                <MapPin className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 <span>{shortArea}</span>
               </a>
             ) : (
-              <span className="inline-flex items-center gap-1 text-[var(--theme-muted)]">
-                <MapPin className="w-3.5 h-3.5 text-[var(--theme-subtle)] shrink-0" aria-hidden="true" />
+              <span className="inline-flex items-center gap-1">
+                <MapPin className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 <span>{shortArea}</span>
               </span>
             )}
+          </>
+        )}
+        {totalItemCount > 0 && (
+          <>
+            <span className={sepCls} aria-hidden="true">
+              ·
+            </span>
+            <span className="tabular-nums">
+              {totalItemCount} {totalItemCount === 1 ? 'item' : 'items'}
+            </span>
+          </>
+        )}
+      </div>
+    );
+  };
+
+  const renderUtilityActions = (inverted = false) => {
+    if (!heroConfig.showSocialLinks && !onShareStore) return null;
+
+    const iconBtnCls = inverted
+      ? 'w-9 h-9 border border-white/25 bg-black/25 hover:bg-black/40 text-white inline-flex items-center justify-center transition-colors shrink-0 cursor-pointer backdrop-blur-sm'
+      : 'w-9 h-9 border border-[var(--theme-border)] bg-[var(--theme-card)] hover:bg-[var(--theme-rail)] text-[var(--theme-muted)] hover:text-[var(--theme-ink)] inline-flex items-center justify-center transition-colors shrink-0 cursor-pointer';
+
+    return (
+      <div className="flex flex-wrap items-center gap-2">
+        {heroConfig.showSocialLinks &&
+          socialLinks.map((link) => (
+            <a
+              key={link.id}
+              href={link.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={link.label}
+              title={link.label}
+              className={iconBtnCls}
+              style={{ borderRadius: 'var(--radius-btn)' }}
+            >
+              {link.icon}
+            </a>
+          ))}
+        <PWAInstallButton variant="compact" onInstalled={onInstalled} />
+        {onShareStore && (
+          <button
+            type="button"
+            onClick={onShareStore}
+            aria-label="Share store link"
+            title="Share store link"
+            className={iconBtnCls}
+            style={{ borderRadius: 'var(--radius-btn)' }}
+          >
+            <Share2 className="w-3.5 h-3.5" aria-hidden="true" />
+          </button>
+        )}
+      </div>
+    );
+  };
+
+  // =========================================================================
+  // LAYOUT 1: SPLIT HERO (Editorial 2-column desktop, stacked mobile)
+  // =========================================================================
+  if (heroConfig.layout === 'split') {
+    const minHeightCls =
+      heroConfig.height === 'compact'
+        ? 'lg:min-h-[300px]'
+        : heroConfig.height === 'tall'
+        ? 'lg:min-h-[460px]'
+        : 'lg:min-h-[370px]';
+
+    const mediaAspectCls =
+      heroConfig.height === 'compact'
+        ? 'aspect-[16/10] lg:aspect-auto'
+        : heroConfig.height === 'tall'
+        ? 'aspect-[4/3] lg:aspect-auto'
+        : 'aspect-[16/11] lg:aspect-auto';
+
+    return (
+      <section aria-label={`${storeName} hero`} className="pt-6 sm:pt-8 pb-6">
+        <div
+          className={`grid grid-cols-1 ${
+            coverUrl ? 'lg:grid-cols-12' : 'lg:grid-cols-1'
+          } gap-6 lg:gap-10 items-stretch ${minHeightCls}`}
+        >
+          {/* Left Narrative Column */}
+          <div
+            className={`${
+              coverUrl ? 'lg:col-span-6' : 'max-w-2xl'
+            } flex flex-col justify-between gap-6 py-1`}
+          >
+            <div className="space-y-4">
+              {renderMetaLine(false)}
+              <h1 className="font-store-display text-[clamp(2rem,4vw,3.35rem)] font-bold tracking-[-0.03em] text-[var(--theme-ink)] leading-[1.06] [text-wrap:balance]">
+                {storeName}
+              </h1>
+              {bio && (
+                <p className="text-[15px] sm:text-[16px] text-[var(--theme-muted)] leading-[1.6] max-w-[52ch]">
+                  {bio}
+                </p>
+              )}
+
+              <div className="pt-1 flex flex-wrap items-center gap-3">
+                {onExploreCatalog && (
+                  <button
+                    type="button"
+                    onClick={onExploreCatalog}
+                    className="h-11 px-5 bg-[var(--theme-primary)] hover:bg-[var(--theme-primary-hover)] text-[var(--theme-primary-ink)] text-[13.5px] font-semibold inline-flex items-center gap-2 transition-colors active:scale-[0.98] whitespace-nowrap shrink-0 cursor-pointer"
+                    style={{ borderRadius: 'var(--radius-btn)' }}
+                  >
+                    <span>{ctaLabel}</span>
+                    <ArrowDownRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  </button>
+                )}
+                {renderUtilityActions(false)}
+              </div>
+            </div>
+
+            {renderNoticeBar('mt-2')}
+          </div>
+
+          {/* Right Framed Cover Photography */}
+          {coverUrl && (
+            <div className="lg:col-span-6">
+              <div
+                className={`relative w-full h-full ${mediaAspectCls} overflow-hidden bg-[var(--theme-rail)] border border-[var(--theme-border)]`}
+                style={{ borderRadius: 'var(--radius-card)' }}
+              >
+                <img
+                  src={coverUrl}
+                  alt={`${storeName} showcase`}
+                  referrerPolicy="no-referrer"
+                  loading="eager"
+                  decoding="async"
+                  onError={() => setCoverError(true)}
+                  className="w-full h-full object-cover object-center"
+                />
+              </div>
+            </div>
+          )}
+        </div>
+      </section>
+    );
+  }
+
+  // =========================================================================
+  // LAYOUT 2: EDITORIAL FULL-BLEED BANNER (Measured scrim + headline overlay)
+  // =========================================================================
+  if (heroConfig.layout === 'editorial') {
+    const heightCls =
+      heroConfig.height === 'compact'
+        ? 'min-h-[240px] sm:min-h-[300px]'
+        : heroConfig.height === 'tall'
+        ? 'min-h-[360px] sm:min-h-[460px]'
+        : 'min-h-[300px] sm:min-h-[370px]';
+
+    return (
+      <section aria-label={`${storeName} hero`} className="pt-5 sm:pt-6 pb-5">
+        <div
+          className={`relative w-full ${heightCls} overflow-hidden border border-[var(--theme-border)] flex flex-col justify-end`}
+          style={{ borderRadius: 'var(--radius-card)' }}
+        >
+          {coverUrl ? (
+            <>
+              <img
+                src={coverUrl}
+                alt={`${storeName} cover`}
+                referrerPolicy="no-referrer"
+                loading="eager"
+                decoding="async"
+                onError={() => setCoverError(true)}
+                className="absolute inset-0 w-full h-full object-cover object-center"
+              />
+              <div
+                aria-hidden="true"
+                className="absolute inset-0 bg-gradient-to-t from-black/82 via-black/42 to-black/15"
+              />
+            </>
+          ) : (
+            <div
+              aria-hidden="true"
+              className="absolute inset-0 bg-gradient-to-br from-[var(--theme-primary)] via-[var(--theme-banner-end)] to-black/80"
+            />
+          )}
+
+          <div className="relative z-10 p-6 sm:p-9 md:p-11 flex flex-col gap-3.5 max-w-2xl">
+            {renderMetaLine(true)}
+            <h1 className="font-store-display text-[clamp(2rem,4.2vw,3.4rem)] font-bold tracking-[-0.025em] text-white leading-[1.06] [text-wrap:balance]">
+              {storeName}
+            </h1>
+            {bio && (
+              <p className="text-[14.5px] sm:text-[15.5px] text-white/85 leading-[1.55] max-w-[54ch]">
+                {bio}
+              </p>
+            )}
+            <div className="pt-1.5 flex flex-wrap items-center gap-2.5">
+              {onExploreCatalog && (
+                <button
+                  type="button"
+                  onClick={onExploreCatalog}
+                  className="h-10 px-5 bg-white hover:bg-white/90 text-[#141416] text-[13px] font-semibold inline-flex items-center gap-2 transition-colors active:scale-[0.98] whitespace-nowrap shrink-0 cursor-pointer"
+                  style={{ borderRadius: 'var(--radius-btn)' }}
+                >
+                  <span>{ctaLabel}</span>
+                  <ArrowDownRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+                </button>
+              )}
+              {renderUtilityActions(true)}
+            </div>
+          </div>
+        </div>
+        {renderNoticeBar('mt-4')}
+      </section>
+    );
+  }
+
+  // =========================================================================
+  // LAYOUT 3: SOCIAL PROFILE HERO (Cover banner + overlapping avatar)
+  // =========================================================================
+  if (heroConfig.layout === 'profile') {
+    const coverHeightCls =
+      heroConfig.height === 'compact'
+        ? 'h-[130px] sm:h-[180px]'
+        : heroConfig.height === 'tall'
+        ? 'h-[200px] sm:h-[300px]'
+        : 'h-[160px] sm:h-[230px]';
+
+    return (
+      <section aria-label={`${storeName} store profile`} className="pt-4 sm:pt-6 pb-5">
+        <div
+          className={`relative w-full ${coverHeightCls} overflow-hidden border border-[var(--theme-border)] bg-[var(--theme-rail)]`}
+          style={{ borderRadius: 'var(--radius-card)' }}
+        >
+          {coverUrl ? (
+            <>
+              <img
+                src={coverUrl}
+                alt={`${storeName} cover`}
+                referrerPolicy="no-referrer"
+                loading="eager"
+                decoding="async"
+                onError={() => setCoverError(true)}
+                className="w-full h-full object-cover object-center"
+              />
+              <div
+                aria-hidden="true"
+                className="absolute inset-0 bg-gradient-to-t from-black/20 via-transparent to-transparent"
+              />
+            </>
+          ) : (
+            <div
+              aria-hidden="true"
+              className="w-full h-full bg-gradient-to-br from-[var(--theme-primary)] to-[var(--theme-banner-end)] opacity-90"
+            />
+          )}
+        </div>
+
+        <div className="px-2 sm:px-4">
+          <div className="relative z-10 -mt-[42px] sm:-mt-[50px] flex flex-wrap items-end justify-between gap-4">
+            <div className="w-[84px] h-[84px] sm:w-[100px] sm:h-[100px] rounded-full bg-[var(--theme-page)] p-1.5 border border-[var(--theme-border)] shrink-0">
+              <div className="w-full h-full rounded-full bg-[var(--theme-primary)] text-[var(--theme-primary-ink)] flex items-center justify-center select-none">
+                <span className="font-store-display text-[24px] sm:text-[28px] font-bold tracking-tight">
+                  {initials}
+                </span>
+              </div>
+            </div>
+
+            <div className="pb-1">{renderUtilityActions(false)}</div>
+          </div>
+
+          <div className="mt-3.5 space-y-2">
+            <h1 className="font-store-display text-[26px] sm:text-[32px] font-bold tracking-[-0.025em] text-[var(--theme-ink)] leading-tight">
+              {storeName}
+            </h1>
+            {renderMetaLine(false)}
+            {bio && (
+              <p className="text-[14px] sm:text-[15px] text-[var(--theme-muted)] leading-relaxed max-w-2xl">
+                {bio}
+              </p>
+            )}
+          </div>
+
+          {renderNoticeBar('mt-4')}
+        </div>
+      </section>
+    );
+  }
+
+  // =========================================================================
+  // LAYOUT 5: CENTERED BOUTIQUE (Centered editorial copy over background cover)
+  // =========================================================================
+  if (heroConfig.layout === 'centered') {
+    const minHeightCls =
+      heroConfig.height === 'compact'
+        ? 'min-h-[250px] sm:min-h-[300px] py-10 sm:py-12'
+        : heroConfig.height === 'tall'
+        ? 'min-h-[380px] sm:min-h-[480px] py-14 sm:py-20'
+        : 'min-h-[310px] sm:min-h-[390px] py-12 sm:py-16';
+
+    const hasBgCover = Boolean(coverUrl);
+
+    return (
+      <section aria-label={`${storeName} hero`} className="pt-5 sm:pt-6 pb-5">
+        <div
+          className={`relative w-full ${minHeightCls} px-6 sm:px-10 overflow-hidden border border-[var(--theme-border)] flex flex-col items-center justify-center text-center ${
+            hasBgCover ? 'bg-[#141416]' : 'bg-[var(--theme-rail)]'
+          }`}
+          style={{ borderRadius: 'var(--radius-card)' }}
+        >
+          {hasBgCover && (
+            <>
+              <img
+                src={coverUrl!}
+                alt={`${storeName} background showcase`}
+                referrerPolicy="no-referrer"
+                loading="eager"
+                decoding="async"
+                onError={() => setCoverError(true)}
+                className="absolute inset-0 w-full h-full object-cover object-center"
+              />
+              <div
+                aria-hidden="true"
+                className="absolute inset-0 bg-gradient-to-b from-black/45 via-black/52 to-black/62"
+              />
+            </>
+          )}
+
+          <div className="relative z-10 max-w-2xl mx-auto flex flex-col items-center gap-3.5 sm:gap-4">
+            <div className="flex justify-center">{renderMetaLine(hasBgCover)}</div>
+            <h1
+              className={`font-store-display text-[clamp(2.15rem,4.4vw,3.55rem)] font-bold tracking-[-0.03em] leading-[1.05] [text-wrap:balance] ${
+                hasBgCover ? 'text-white drop-shadow-xs' : 'text-[var(--theme-ink)]'
+              }`}
+            >
+              {storeName}
+            </h1>
+            {bio && (
+              <p
+                className={`text-[14.5px] sm:text-[16px] leading-[1.6] max-w-[50ch] ${
+                  hasBgCover ? 'text-white/90' : 'text-[var(--theme-muted)]'
+                }`}
+              >
+                {bio}
+              </p>
+            )}
+            <div className="pt-1.5 flex flex-wrap items-center justify-center gap-2.5">
+              {onExploreCatalog && (
+                <button
+                  type="button"
+                  onClick={onExploreCatalog}
+                  className={`h-11 px-6 text-[13.5px] font-semibold inline-flex items-center gap-2 transition-colors active:scale-[0.98] whitespace-nowrap shrink-0 cursor-pointer ${
+                    hasBgCover
+                      ? 'bg-white hover:bg-white/90 text-[#141416] shadow-sm'
+                      : 'bg-[var(--theme-primary)] hover:bg-[var(--theme-primary-hover)] text-[var(--theme-primary-ink)]'
+                  }`}
+                  style={{ borderRadius: 'var(--radius-btn)' }}
+                >
+                  <span>{ctaLabel}</span>
+                  <ArrowDownRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+                </button>
+              )}
+              {renderUtilityActions(hasBgCover)}
+            </div>
+          </div>
+        </div>
+
+        {renderNoticeBar('mt-4')}
+      </section>
+    );
+  }
+
+  // =========================================================================
+  // LAYOUT 6: LOOKBOOK MOSAIC (Narrative left + 3-tile editorial collage right)
+  // =========================================================================
+  if (heroConfig.layout === 'collage') {
+    const mosaicHeightCls =
+      heroConfig.height === 'compact'
+        ? 'lg:min-h-[300px]'
+        : heroConfig.height === 'tall'
+        ? 'lg:min-h-[460px]'
+        : 'lg:min-h-[380px]';
+
+    const showBento = heroConfig.showCover;
+
+    return (
+      <section aria-label={`${storeName} lookbook hero`} className="pt-6 sm:pt-8 pb-6">
+        <div
+          className={`grid grid-cols-1 ${
+            showBento ? 'lg:grid-cols-12' : 'lg:grid-cols-1'
+          } gap-6 lg:gap-8 items-stretch ${mosaicHeightCls}`}
+        >
+          {/* Left Narrative */}
+          <div
+            className={`${
+              showBento ? 'lg:col-span-5' : 'max-w-2xl'
+            } flex flex-col justify-between gap-5 py-1`}
+          >
+            <div className="space-y-4">
+              {renderMetaLine(false)}
+              <h1 className="font-store-display text-[clamp(2rem,3.8vw,3.15rem)] font-bold tracking-[-0.03em] text-[var(--theme-ink)] leading-[1.06] [text-wrap:balance]">
+                {storeName}
+              </h1>
+              {bio && (
+                <p className="text-[14.5px] sm:text-[15.5px] text-[var(--theme-muted)] leading-[1.6] max-w-[46ch]">
+                  {bio}
+                </p>
+              )}
+              <div className="pt-1 flex flex-wrap items-center gap-2.5">
+                {onExploreCatalog && (
+                  <button
+                    type="button"
+                    onClick={onExploreCatalog}
+                    className="h-11 px-5 bg-[var(--theme-primary)] hover:bg-[var(--theme-primary-hover)] text-[var(--theme-primary-ink)] text-[13.5px] font-semibold inline-flex items-center gap-2 transition-colors active:scale-[0.98] whitespace-nowrap shrink-0 cursor-pointer"
+                    style={{ borderRadius: 'var(--radius-btn)' }}
+                  >
+                    <span>{ctaLabel}</span>
+                    <ArrowDownRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  </button>
+                )}
+                {renderUtilityActions(false)}
+              </div>
+            </div>
+            {renderNoticeBar('mt-1')}
+          </div>
+
+          {/* Right 3-Tile Asymmetric Bento (Single Cover Image Split Across 3 Frames) */}
+          {showBento && (
+            <div className="lg:col-span-7 grid grid-cols-12 gap-2.5 sm:gap-3 min-h-[240px] sm:min-h-[320px]">
+              {/* Primary Left Bento Frame (7/12 width, full height) */}
+              <div
+                className="col-span-7 relative overflow-hidden bg-[var(--theme-rail)] border border-[var(--theme-border)]"
+                style={{ borderRadius: 'var(--radius-card)' }}
+              >
+                {coverUrl ? (
+                  <img
+                    src={coverUrl}
+                    alt={`${storeName} featured visual`}
+                    referrerPolicy="no-referrer"
+                    loading="eager"
+                    decoding="async"
+                    onError={() => setCoverError(true)}
+                    className="absolute top-0 left-0 w-[171.43%] max-w-none h-full object-cover object-center"
+                  />
+                ) : (
+                  <div
+                    aria-hidden="true"
+                    className="w-full h-full bg-gradient-to-br from-[var(--theme-primary)] to-[var(--theme-banner-end)] opacity-95"
+                  />
+                )}
+              </div>
+
+              {/* Two Stacked Right Bento Frames (5/12 width, top & bottom halves) */}
+              <div className="col-span-5 grid grid-rows-2 gap-2.5 sm:gap-3">
+                <div
+                  className="relative overflow-hidden bg-[var(--theme-rail)] border border-[var(--theme-border)]"
+                  style={{ borderRadius: 'var(--radius-card)' }}
+                >
+                  {coverUrl ? (
+                    <img
+                      src={coverUrl}
+                      alt=""
+                      aria-hidden="true"
+                      referrerPolicy="no-referrer"
+                      loading="eager"
+                      decoding="async"
+                      onError={() => setCoverError(true)}
+                      className="absolute top-0 -left-[140%] w-[240%] max-w-none h-[200%] object-cover object-center"
+                    />
+                  ) : (
+                    <div
+                      aria-hidden="true"
+                      className="w-full h-full bg-gradient-to-br from-[var(--theme-primary)] to-[var(--theme-banner-end)] opacity-80"
+                    />
+                  )}
+                </div>
+
+                <div
+                  className="relative overflow-hidden bg-[var(--theme-rail)] border border-[var(--theme-border)]"
+                  style={{ borderRadius: 'var(--radius-card)' }}
+                >
+                  {coverUrl ? (
+                    <img
+                      src={coverUrl}
+                      alt=""
+                      aria-hidden="true"
+                      referrerPolicy="no-referrer"
+                      loading="eager"
+                      decoding="async"
+                      onError={() => setCoverError(true)}
+                      className="absolute bottom-0 -left-[140%] w-[240%] max-w-none h-[200%] object-cover object-center"
+                    />
+                  ) : (
+                    <div
+                      aria-hidden="true"
+                      className="w-full h-full bg-gradient-to-br from-[var(--theme-primary)] to-[var(--theme-banner-end)] opacity-65"
+                    />
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      </section>
+    );
+  }
+
+  // =========================================================================
+  // LAYOUT 7: FEATURED DROP SPOTLIGHT (Store narrative + clickable hero item)
+  // =========================================================================
+  if (heroConfig.layout === 'spotlight') {
+    const padCls =
+      heroConfig.height === 'compact'
+        ? 'p-5 sm:p-7'
+        : heroConfig.height === 'tall'
+        ? 'p-6 sm:p-11'
+        : 'p-6 sm:p-9';
+
+    return (
+      <section aria-label={`${storeName} featured spotlight`} className="pt-5 sm:pt-7 pb-6">
+        <div
+          className={`bg-[var(--theme-rail)] border border-[var(--theme-border)] ${padCls}`}
+          style={{ borderRadius: 'var(--radius-card)' }}
+        >
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 lg:gap-10 items-center">
+            {/* Left Copy & Brand Story */}
+            <div className="lg:col-span-7 space-y-4">
+              {renderMetaLine(false)}
+              <h1 className="font-store-display text-[clamp(2rem,4vw,3.3rem)] font-bold tracking-[-0.03em] text-[var(--theme-ink)] leading-[1.06] [text-wrap:balance]">
+                {storeName}
+              </h1>
+              {bio && (
+                <p className="text-[15px] sm:text-[16px] text-[var(--theme-muted)] leading-[1.6] max-w-[50ch]">
+                  {bio}
+                </p>
+              )}
+              <div className="pt-1 flex flex-wrap items-center gap-3">
+                {onExploreCatalog && (
+                  <button
+                    type="button"
+                    onClick={onExploreCatalog}
+                    className="h-11 px-5 bg-[var(--theme-primary)] hover:bg-[var(--theme-primary-hover)] text-[var(--theme-primary-ink)] text-[13.5px] font-semibold inline-flex items-center gap-2 transition-colors active:scale-[0.98] whitespace-nowrap shrink-0 cursor-pointer"
+                    style={{ borderRadius: 'var(--radius-btn)' }}
+                  >
+                    <span>{ctaLabel}</span>
+                    <ArrowDownRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  </button>
+                )}
+                {renderUtilityActions(false)}
+              </div>
+            </div>
+
+            {/* Right Interactive Featured Product Card */}
+            <div className="lg:col-span-5">
+              {spotlightProduct ? (
+                <button
+                  type="button"
+                  onClick={() => onSelectProduct?.(spotlightProduct)}
+                  className="group w-full bg-[var(--theme-card)] border border-[var(--theme-border-strong)] p-3 sm:p-3.5 text-left transition-all hover:shadow-[0_14px_34px_rgba(0,0,0,0.08)] cursor-pointer block"
+                  style={{ borderRadius: 'var(--radius-card)' }}
+                >
+                  <div
+                    className="relative aspect-[4/3] w-full overflow-hidden bg-[var(--theme-rail)] mb-3"
+                    style={{ borderRadius: 'var(--radius-btn)' }}
+                  >
+                    {spotlightProduct.imageUrl ? (
+                      <img
+                        src={spotlightProduct.imageUrl}
+                        alt={spotlightProduct.title}
+                        referrerPolicy="no-referrer"
+                        loading="eager"
+                        decoding="async"
+                        className="w-full h-full object-cover object-center group-hover:scale-[1.03] transition-transform duration-300"
+                      />
+                    ) : coverUrl ? (
+                      <img
+                        src={coverUrl}
+                        alt={spotlightProduct.title}
+                        referrerPolicy="no-referrer"
+                        loading="eager"
+                        decoding="async"
+                        className="w-full h-full object-cover object-center"
+                      />
+                    ) : (
+                      <div className="w-full h-full flex items-center justify-center p-6">
+                        <div className="w-28 h-28">
+                          <ProductIllustration type={spotlightProduct.illustration} />
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                  <div className="flex items-start justify-between gap-3 px-0.5">
+                    <div className="min-w-0">
+                      <span className="block text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--theme-subtle)]">
+                        Featured Piece
+                      </span>
+                      <p className="text-[15px] font-bold text-[var(--theme-ink)] truncate mt-0.5">
+                        {spotlightProduct.title}
+                      </p>
+                      <p className="text-[13.5px] font-semibold text-[var(--theme-muted)] tabular-nums mt-0.5">
+                        {spotlightProduct.displayPrice ||
+                          `${currency} ${spotlightProduct.price.toFixed(2)}`}
+                      </p>
+                    </div>
+                    <span
+                      className="w-9 h-9 bg-[var(--theme-rail)] group-hover:bg-[var(--theme-primary)] text-[var(--theme-ink)] group-hover:text-[var(--theme-primary-ink)] inline-flex items-center justify-center transition-colors shrink-0 mt-1"
+                      style={{ borderRadius: 'var(--radius-btn)' }}
+                    >
+                      <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
+                    </span>
+                  </div>
+                </button>
+              ) : (
+                coverUrl && (
+                  <div
+                    className="aspect-[4/3] w-full overflow-hidden border border-[var(--theme-border)] bg-[var(--theme-card)]"
+                    style={{ borderRadius: 'var(--radius-card)' }}
+                  >
+                    <img
+                      src={coverUrl}
+                      alt={`${storeName} showcase`}
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover object-center"
+                    />
+                  </div>
+                )
+              )}
+            </div>
+          </div>
+        </div>
+
+        {renderNoticeBar('mt-4')}
+      </section>
+    );
+  }
+
+  // =========================================================================
+  // LAYOUT 8: MAGAZINE POSTER (Un-dimmed cover + overlapping surface card)
+  // =========================================================================
+  if (heroConfig.layout === 'magazine') {
+    const mediaHeightCls =
+      heroConfig.height === 'compact'
+        ? 'h-[220px] sm:h-[290px]'
+        : heroConfig.height === 'tall'
+        ? 'h-[320px] sm:h-[440px]'
+        : 'h-[260px] sm:h-[360px]';
+
+    return (
+      <section aria-label={`${storeName} magazine hero`} className="pt-5 sm:pt-7 pb-6">
+        <div className="relative">
+          {/* Un-dimmed Primary Visual anchored to left 9 columns on desktop */}
+          <div
+            className={`w-full lg:w-[78%] ${mediaHeightCls} overflow-hidden border border-[var(--theme-border)] bg-[var(--theme-rail)]`}
+            style={{ borderRadius: 'var(--radius-card)' }}
+          >
+            {coverUrl ? (
+              <img
+                src={coverUrl}
+                alt={`${storeName} editorial cover`}
+                referrerPolicy="no-referrer"
+                loading="eager"
+                decoding="async"
+                onError={() => setCoverError(true)}
+                className="w-full h-full object-cover object-center"
+              />
+            ) : (
+              <div className="w-full h-full bg-gradient-to-br from-[var(--theme-primary)] via-[var(--theme-banner-end)] to-black/75" />
+            )}
+          </div>
+
+          {/* Overlapping Editorial Story Card */}
+          <div
+            className="relative z-10 -mt-12 mx-3 sm:mx-6 lg:mx-0 lg:mt-0 lg:absolute lg:right-0 lg:bottom-6 lg:w-[440px] max-w-full bg-[var(--theme-card)] border border-[var(--theme-border-strong)] p-5 sm:p-7 shadow-[0_18px_42px_rgba(0,0,0,0.1)] space-y-3.5"
+            style={{ borderRadius: 'var(--radius-card)' }}
+          >
+            {renderMetaLine(false)}
+            <h1 className="font-store-display text-[clamp(1.75rem,3.2vw,2.55rem)] font-bold tracking-[-0.025em] text-[var(--theme-ink)] leading-[1.08] [text-wrap:balance]">
+              {storeName}
+            </h1>
+            {bio && (
+              <p className="text-[14px] text-[var(--theme-muted)] leading-[1.55] line-clamp-3">
+                {bio}
+              </p>
+            )}
+            <div className="pt-1 flex flex-wrap items-center gap-2.5">
+              {onExploreCatalog && (
+                <button
+                  type="button"
+                  onClick={onExploreCatalog}
+                  className="h-10 px-5 bg-[var(--theme-primary)] hover:bg-[var(--theme-primary-hover)] text-[var(--theme-primary-ink)] text-[13px] font-semibold inline-flex items-center gap-2 transition-colors active:scale-[0.98] whitespace-nowrap shrink-0 cursor-pointer"
+                  style={{ borderRadius: 'var(--radius-btn)' }}
+                >
+                  <span>{ctaLabel}</span>
+                  <ArrowDownRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+                </button>
+              )}
+              {renderUtilityActions(false)}
+            </div>
+          </div>
+        </div>
+
+        {/* Clean Editorial Category Index Strip */}
+        {categories.length > 0 && onSelectCategory && (
+          <div className="mt-5 pt-4 border-t border-[var(--theme-border)] flex flex-wrap items-center gap-x-5 gap-y-2 text-[12.5px]">
+            <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--theme-subtle)]">
+              Departments
+            </span>
+            {categories.slice(0, 6).map((cat) => (
+              <button
+                key={cat.id}
+                type="button"
+                onClick={() => onSelectCategory(cat.id)}
+                className="font-medium text-[var(--theme-muted)] hover:text-[var(--theme-ink)] transition-colors cursor-pointer"
+              >
+                {cat.railLabel}
+              </button>
+            ))}
           </div>
         )}
 
-        {/* Subtle Today's Live Notice Strip */}
-        {!isOpen ? (
-          <div className="mt-3.5 px-3 py-2 rounded-xl bg-[var(--theme-rail)]/80 border border-[var(--theme-border)]/80 flex items-center gap-2 text-[12px] text-[var(--theme-muted)]">
-            <Clock className="w-3.5 h-3.5 text-[var(--theme-subtle)] shrink-0" aria-hidden="true" />
-            <span className="truncate">
-              Temporarily closed for new orders — feel free to browse or message us on WhatsApp.
-            </span>
-          </div>
-        ) : liveNotice ? (
-          <div className="mt-3.5 px-3 py-2 rounded-xl bg-[var(--theme-rail)]/75 border border-[var(--theme-border)]/75 flex items-center gap-2 text-[12px]">
-            <span
-              className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse shrink-0"
-              aria-hidden="true"
-            />
-            <span className="font-semibold text-[var(--theme-ink)] shrink-0">Today</span>
-            <span className="text-[var(--theme-border-strong)] shrink-0" aria-hidden="true">
-              ·
-            </span>
-            <p className="text-[var(--theme-muted)] truncate">{liveNotice}</p>
-          </div>
-        ) : null}
+        {renderNoticeBar('mt-4')}
+      </section>
+    );
+  }
+
+  // =========================================================================
+  // LAYOUT 4: MINIMAL HEADER (No cover — immediate catalog focus)
+  // =========================================================================
+  const paddingCls =
+    heroConfig.height === 'compact'
+      ? 'py-5'
+      : heroConfig.height === 'tall'
+      ? 'py-10 sm:py-12'
+      : 'py-7 sm:py-9';
+
+  return (
+    <section
+      aria-label={`${storeName} introduction`}
+      className={`${paddingCls} border-b border-[var(--theme-border)]`}
+    >
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-5">
+        <div className="space-y-2.5 max-w-2xl">
+          {renderMetaLine(false)}
+          <h1 className="font-store-display text-[clamp(1.85rem,3.4vw,2.75rem)] font-bold tracking-[-0.025em] text-[var(--theme-ink)] leading-[1.1] [text-wrap:balance]">
+            {storeName}
+          </h1>
+          {bio && (
+            <p className="text-[14.5px] sm:text-[15px] text-[var(--theme-muted)] leading-relaxed max-w-[58ch]">
+              {bio}
+            </p>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {renderUtilityActions(false)}
+        </div>
       </div>
-    </header>
+
+      {renderNoticeBar('mt-5')}
+    </section>
   );
 };

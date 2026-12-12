@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { BACKGROUND_THEMES, LIGHT_THEMES } from '../../data/themes';
 import { geocodeAddressApi } from '../../lib/api';
+import { getStorefrontHref } from '../../lib/tenantContext';
 import type { BackgroundThemeId, StoreInfo } from '../../types/menu';
 import { adminApi } from '../adminApi';
 
@@ -809,13 +810,22 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ store, onUpdated }) =>
               onSubmit={handleSaveHero}
               className="bg-white rounded-xl border border-[#E4E4E7] overflow-hidden"
             >
-              <div className="px-5 py-4 border-b border-[#E4E4E7]">
-                <h2 className="font-display text-[15px] font-bold text-[#18181B]">
-                  Storefront Profile &amp; Links
-                </h2>
-                <p className="text-[12px] text-[#71717A] mt-0.5">
-                  Customize your hero cover banner, store tagline, and social profiles.
-                </p>
+              <div className="px-5 py-4 border-b border-[#E4E4E7] flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="font-display text-[15px] font-bold text-[#18181B]">
+                    Storefront Profile &amp; Links
+                  </h2>
+                  <p className="text-[12px] text-[#71717A] mt-0.5">
+                    Customize your hero cover banner, store tagline, and social profiles.
+                  </p>
+                </div>
+                <a
+                  href={`${getStorefrontHref()}?customize=1`}
+                  className="h-8.5 px-3.5 rounded-lg bg-[#18181B] hover:bg-[#09090B] text-white text-[12px] font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                >
+                  <Layout className="w-3.5 h-3.5" />
+                  <span>Open Visual Customizer</span>
+                </a>
               </div>
 
               <div className="divide-y divide-[#F4F4F5]">
