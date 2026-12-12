@@ -9,7 +9,6 @@ import { OrderTrackerModal } from './components/modals/OrderTrackerModal';
 import { ProductSheet } from './components/modals/ProductSheet';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { StoreHero } from './components/StoreHero';
-import { CATEGORIES } from './data/menuData';
 import { LIGHT_THEMES } from './data/themes';
 import { fetchStorefront } from './lib/api';
 import { getPathStoreSlug } from './lib/tenantContext';
@@ -111,21 +110,22 @@ function loadInitialCart(): CartItem[] {
 }
 
 export default function App() {
-  // Storefront data (live from Worker API with offline cache & static fallback)
+  // Storefront data (live from Worker API with offline cache)
   const [categories, setCategories] = useState<MenuCategory[]>(() => {
     try {
       const cached = localStorage.getItem(STOREFRONT_CACHE_KEY);
       if (cached) {
         const parsed = JSON.parse(cached) as { categories?: MenuCategory[] };
-        if (Array.isArray(parsed.categories) && parsed.categories.length > 0) {
+        if (Array.isArray(parsed.categories)) {
           return parsed.categories;
         }
       }
     } catch {
       // Ignore storage errors
     }
-    return CATEGORIES;
+    return [];
   });
+  const [storefrontLoaded, setStorefrontLoaded] = useState(false);
   const [storeInfo, setStoreInfo] = useState<StoreInfo | null>(loadInitialStoreInfo);
   const [modifiers, setModifiers] = useState<ModifierGroup[]>([]);
 
@@ -144,8 +144,9 @@ export default function App() {
       .then((data) => {
         if (cancelled) return;
         setStoreInfo(data.store);
+        setCategories(data.categories);
+        setStorefrontLoaded(true);
         if (data.categories.length > 0) {
-          setCategories(data.categories);
           setActiveCategoryId((prev) =>
             data.categories.some((c) => c.id === prev) ? prev : data.categories[0].id
           );
@@ -861,7 +862,17 @@ export default function App() {
                   </div>
                 )}
 
-                {visibleCategories.length === 0 && normalizedSearch ? (
+                {visibleCategories.length === 0 && !normalizedSearch && storefrontLoaded ? (
+                  <div className="py-16 text-center space-y-2">
+                    <ShoppingBag className="w-7 h-7 text-[var(--theme-subtle)] mx-auto" />
+                    <p className="font-display text-[16px] font-bold text-[var(--theme-ink)]">
+                      No products available yet
+                    </p>
+                    <p className="text-[12.5px] text-[var(--theme-subtle)] max-w-xs mx-auto">
+                      This storefront is getting ready. Check back soon!
+                    </p>
+                  </div>
+                ) : visibleCategories.length === 0 && normalizedSearch ? (
                   <div className="py-14 text-center space-y-1.5">
                     <Search className="w-6 h-6 text-[var(--theme-subtle)] mx-auto" />
                     <p className="font-display text-[15px] font-bold text-[var(--theme-ink)]">

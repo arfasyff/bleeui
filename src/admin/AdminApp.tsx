@@ -42,6 +42,9 @@ export default function AdminApp() {
         setNeedsSetup(auth.needsSetup);
         setUser(auth.user);
         setStore(storeData);
+        if (storeData?.defaultAdminTab === 'orders' || storeData?.defaultAdminTab === 'pos') {
+          setActiveTab(storeData.defaultAdminTab);
+        }
         setInitError(null);
       })
       .catch((err) => {
@@ -212,45 +215,55 @@ export default function AdminApp() {
 
           {/* Center/Right: 1-Tap Primary [ POS | Orders ] Segmented Switcher */}
           <div className="flex items-center gap-0.5 p-0.5 rounded-lg bg-[#F4F4F5] shrink-0">
-            <button
-              type="button"
-              onClick={() => selectTab('pos')}
-              className={`h-7.5 px-3 rounded-md text-[12px] font-bold flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
-                activeTab === 'pos'
-                  ? 'bg-[#18181B] text-white shadow-xs'
-                  : 'text-[#52525B] hover:text-[#18181B]'
-              }`}
-            >
-              <Calculator className="w-3.5 h-3.5" />
-              <span>POS</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => selectTab('orders')}
-              className={`h-7.5 px-3 rounded-md text-[12px] font-bold flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
-                activeTab === 'orders'
-                  ? 'bg-[#18181B] text-white shadow-xs'
-                  : 'text-[#52525B] hover:text-[#18181B]'
-              }`}
-            >
-              <ClipboardList className="w-3.5 h-3.5" />
-              <span>Orders</span>
-              {activeOrderCount > 0 && (
-                <span
-                  className={`inline-flex items-center gap-1 text-[11px] font-bold tabular-nums ${
-                    activeTab === 'orders' ? 'text-white/85' : 'text-[#18181B]'
+            {(store?.defaultAdminTab === 'orders'
+              ? (['orders', 'pos'] as const)
+              : (['pos', 'orders'] as const)
+            ).map((tab) =>
+              tab === 'pos' ? (
+                <button
+                  key="pos"
+                  type="button"
+                  onClick={() => selectTab('pos')}
+                  className={`h-7.5 px-3 rounded-md text-[12px] font-bold flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+                    activeTab === 'pos'
+                      ? 'bg-[#18181B] text-white shadow-xs'
+                      : 'text-[#52525B] hover:text-[#18181B]'
                   }`}
                 >
-                  {needsAttentionCount > 0 && (
+                  <Calculator className="w-3.5 h-3.5" />
+                  <span>POS</span>
+                </button>
+              ) : (
+                <button
+                  key="orders"
+                  type="button"
+                  onClick={() => selectTab('orders')}
+                  className={`h-7.5 px-3 rounded-md text-[12px] font-bold flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+                    activeTab === 'orders'
+                      ? 'bg-[#18181B] text-white shadow-xs'
+                      : 'text-[#52525B] hover:text-[#18181B]'
+                  }`}
+                >
+                  <ClipboardList className="w-3.5 h-3.5" />
+                  <span>Orders</span>
+                  {activeOrderCount > 0 && (
                     <span
-                      className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"
-                      aria-hidden="true"
-                    />
+                      className={`inline-flex items-center gap-1 text-[11px] font-bold tabular-nums ${
+                        activeTab === 'orders' ? 'text-white/85' : 'text-[#18181B]'
+                      }`}
+                    >
+                      {needsAttentionCount > 0 && (
+                        <span
+                          className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"
+                          aria-hidden="true"
+                        />
+                      )}
+                      <span>{activeOrderCount}</span>
+                    </span>
                   )}
-                  <span>{activeOrderCount}</span>
-                </span>
-              )}
-            </button>
+                </button>
+              )
+            )}
           </div>
 
           {/* Desktop Quick Back-Office Links (hidden on mobile/tablet — lives in drawer) */}
@@ -284,9 +297,13 @@ export default function AdminApp() {
             : 'max-w-6xl mx-auto px-3.5 sm:px-4 py-4 sm:py-6'
         }
       >
-        {activeTab === 'pos' && <PosTab currency={currency} storeName={store?.name} />}
+        {activeTab === 'pos' && <PosTab currency={currency} storeName={store?.name} store={store} />}
         {activeTab === 'orders' && (
-          <OrdersTab currency={currency} lalamoveEnabled={Boolean(store?.lalamoveEnabled)} />
+          <OrdersTab
+            currency={currency}
+            lalamoveEnabled={Boolean(store?.lalamoveEnabled)}
+            partialPaymentEnabled={Boolean(store?.partialPaymentEnabled)}
+          />
         )}
         {activeTab === 'analytics' && canManage && <AnalyticsTab currency={currency} />}
         {activeTab === 'menu' && <MenuTab currency={currency} canEdit={canManage} />}

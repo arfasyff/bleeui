@@ -2,11 +2,14 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowRight,
   Banknote,
+  Bike,
   CheckCircle2,
+  ClipboardList,
   Grid2x2,
   Grid3x3,
   Loader2,
   Minus,
+  Package,
   Plus,
   QrCode,
   RefreshCw,
@@ -21,6 +24,7 @@ import {
 import { WhatsAppIcon } from '../../components/icons/WhatsAppIcon';
 import { ProductIllustration } from '../../components/illustrations/MenuIllustrations';
 import { ProductSheet } from '../../components/modals/ProductSheet';
+import { calculatePostageSen } from '../../lib/shipping';
 import { getPathStoreSlug } from '../../lib/tenantContext';
 import { buildWhatsAppUrl, formatOrderReceiptText } from '../../lib/whatsapp';
 import type {
@@ -28,13 +32,17 @@ import type {
   IllustrationType,
   MenuItem,
   ModifierGroup,
+  StoreInfo,
 } from '../../types/menu';
 import { adminApi, type AdminCategory, type AdminMenuItem } from '../adminApi';
 
 interface PosTabProps {
   currency: string;
   storeName?: string;
+  store?: StoreInfo | null;
 }
+
+const ORDER_SOURCES = ['WhatsApp', 'Instagram', 'TikTok', 'Phone', 'Other'] as const;
 
 const CASH_PRESETS = [10, 20, 50, 100];
 const OFFLINE_POS_QUEUE_KEY = `bleemy_pos_offline_queue_v1_${getPathStoreSlug() || window.location.host}`;
@@ -64,7 +72,7 @@ function saveOfflineQueue(queue: QueuedPosOrder[]) {
   }
 }
 
-export const PosTab: React.FC<PosTabProps> = ({ currency, storeName }) => {
+export const PosTab: React.FC<PosTabProps> = ({ currency, storeName, store }) => {
   const [categories, setCategories] = useState<AdminCategory[]>([]);
   const [items, setItems] = useState<AdminMenuItem[]>([]);
   const [modifierGroups, setModifierGroups] = useState<ModifierGroup[]>([]);
@@ -85,8 +93,19 @@ export const PosTab: React.FC<PosTabProps> = ({ currency, storeName }) => {
   const isProgrammaticScroll = useRef(false);
 
   // Current POS Ticket
+  const [ticketMode, setTicketMode] = useState<'pos' | 'manual'>('pos');
   const [ticket, setTicket] = useState<CartItem[]>([]);
   const [serviceType, setServiceType] = useState<'In-Store' | 'Pickup'>('In-Store');
+  const [manualFulfillment, setManualFulfillment] = useState<'pickup' | 'delivery' | 'postage'>(
+    'pickup'
+  );
+  const [postageZone, setPostageZone] = useState<'west' | 'east'>('west');
+  const [orderSource, setOrderSource] = useState<string>('WhatsApp');
+  const [customerPhone, setCustomerPhone] = useState('');
+  const [deliveryAddress, setDeliveryAddress] = useState('');
+  const [deliveryNotes, setDeliveryNotes] = useState('');
+  const [deliveryFeeStr, setDeliveryFeeStr] = useState('');
+  const [deliveryFeeTouched, setDeliveryFeeTouched] = useState(false);
   const [tableNo, setTableNo] = useState('');
   const [customerName, setCustomerName] = useState('');
   const [discountMode, setDiscountMode] = useState<'rm' | 'pct'>('rm');
@@ -98,6 +117,8 @@ export const PosTab: React.FC<PosTabProps> = ({ currency, storeName }) => {
   const [syncingQueue, setSyncingQueue] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState<'counter' | 'duitnow_qr'>('counter');
   const [markPaid, setMarkPaid] = useState(true);
+  const [paymentChoice, setPaymentChoice] = useState<'paid' | 'partial' | 'unpaid'>('paid');
+  const [depositPaidStr, setDepositPaidStr] = useState('');
   const [cashReceivedStr, setCashReceivedStr] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -106,6 +127,8 @@ export const PosTab: React.FC<PosTabProps> = ({ currency, storeName }) => {
     total: number;
     change: number | null;
     offline?: boolean;
+    isManual?: boolean;
+    customerPhone?: string | null;
     receiptText?: string;
   } | null>(null);
 
@@ -206,7 +229,74 @@ export const PosTab: React.FC<PosTabProps> = ({ currency, storeName }) => {
         ? Math.min(subtotalAmount, subtotalAmount * (Math.min(100, discountVal) / 100))
         : Math.min(subtotalAmount, discountVal)
       : 0;
-  const totalAmount = Math.max(0, subtotalAmount - discountAmount);
+
+  const totalWeightGrams = useMemo(
+    () =>
+      ticket.reduce((sum, it) => {
+        const catalogItem = items.find((m) => m.id === it.id);
+        const variant = it.variantId
+          ? catalogItem?.variants.find((v) => v.id === it.variantId)
+          : undefined;
+        const unitWeight = variant?.weightGrams ?? it.weightGrams ?? catalogItem?.weightGrams ?? 300;
+        return sum + unitWeight * it.qty;
+      }, 0),
+    [ticket, items]
+  );
+
+  const suggestedDeliveryFeeSen = useMemo(() => {
+    if (ticketMode !== 'manual' || manualFulfillment === 'pickup') return 0;
+    if (manualFulfillment === 'postage') {
+      const calc = calculatePostageSen({
+        totalWeightGrams,
+        subtotalSen: Math.round(subtotalAmount * 100),
+        baseSen:
+          postageZone === 'east'
+            ? (store?.postageEastSen ?? 1500)
+            : (store?.postageWestSen ?? 800),
+        perKgSen:
+          postageZone === 'east'
+            ? (store?.postageEastPerKgSen ?? 0)
+            : (store?.postageWestPerKgSen ?? 0),
+        freePostageMinSen: store?.freePostageMinSen,
+      });
+      return calc.totalFeeSen;
+    }
+    return store?.selfDeliveryFeeSen ?? 800;
+  }, [ticketMode, manualFulfillment, totalWeightGrams, subtotalAmount, postageZone, store]);
+
+  useEffect(() => {
+    if (ticketMode === 'manual' && !deliveryFeeTouched) {
+      setDeliveryFeeStr(
+        manualFulfillment === 'pickup' ? '' : (suggestedDeliveryFeeSen / 100).toFixed(2)
+      );
+    }
+  }, [ticketMode, manualFulfillment, suggestedDeliveryFeeSen, deliveryFeeTouched]);
+
+  const parsedDeliveryFee = parseFloat(deliveryFeeStr);
+  const deliveryFeeAmount =
+    ticketMode === 'manual' && manualFulfillment !== 'pickup'
+      ? Number.isFinite(parsedDeliveryFee) && parsedDeliveryFee >= 0
+        ? parsedDeliveryFee
+        : suggestedDeliveryFeeSen / 100
+      : 0;
+
+  const totalAmount = Math.max(0, subtotalAmount - discountAmount + deliveryFeeAmount);
+
+  const partialEnabled = Boolean(store?.partialPaymentEnabled);
+
+  const switchTicketMode = (nextMode: 'pos' | 'manual') => {
+    setTicketMode(nextMode);
+    setMarkPaid(nextMode === 'pos');
+    setPaymentChoice(nextMode === 'pos' ? 'paid' : 'unpaid');
+    setDepositPaidStr('');
+    setError(null);
+    if (nextMode === 'manual') {
+      setPaymentMethod('duitnow_qr');
+      setDeliveryFeeTouched(false);
+    } else {
+      setPaymentMethod('counter');
+    }
+  };
 
   const syncOfflineQueue = useCallback(async () => {
     const pending = loadOfflineQueue();
@@ -275,10 +365,32 @@ export const PosTab: React.FC<PosTabProps> = ({ currency, storeName }) => {
 
   const handleSubmitOrder = async () => {
     if (ticket.length === 0) return;
+    const isManual = ticketMode === 'manual';
+
+    if (isManual && manualFulfillment !== 'pickup' && !deliveryAddress.trim()) {
+      setError('Please enter a delivery / shipping address.');
+      return;
+    }
+
+    const effectivePaymentStatus: 'paid' | 'unpaid' | 'partial' = partialEnabled
+      ? paymentChoice
+      : markPaid
+        ? 'paid'
+        : 'unpaid';
+    const parsedDepositSen = Math.max(0, Math.round((parseFloat(depositPaidStr) || 0) * 100));
+    if (effectivePaymentStatus === 'partial' && parsedDepositSen <= 0) {
+      setError('Please enter a deposit amount greater than 0.');
+      return;
+    }
+
     setSubmitting(true);
     setError(null);
-    const tableOrPickup =
-      serviceType === 'In-Store'
+
+    const tableOrPickup = isManual
+      ? manualFulfillment === 'pickup'
+        ? tableNo.trim() || `Manual Pickup (${orderSource})`
+        : undefined
+      : serviceType === 'In-Store'
         ? tableNo.trim()
           ? `Ref ${tableNo.trim()}`
           : 'In-Store'
@@ -286,7 +398,15 @@ export const PosTab: React.FC<PosTabProps> = ({ currency, storeName }) => {
 
     const subtotalSen = Math.round(subtotalAmount * 100);
     const discountSen = Math.round(discountAmount * 100);
-    const totalSen = Math.max(0, subtotalSen - discountSen);
+    const deliveryFeeSen = isManual && manualFulfillment !== 'pickup'
+      ? Math.round(deliveryFeeAmount * 100)
+      : 0;
+    const totalSen = Math.max(0, subtotalSen - discountSen + deliveryFeeSen);
+
+    const trimmedNotes = deliveryNotes.trim();
+    const manualNotes = isManual
+      ? `[${orderSource}]${trimmedNotes ? ` ${trimmedNotes}` : ''}`
+      : undefined;
 
     const payload: Parameters<typeof adminApi.createPosOrder>[0] = {
       items: ticket.map((it) => ({
@@ -301,12 +421,33 @@ export const PosTab: React.FC<PosTabProps> = ({ currency, storeName }) => {
         notes: it.notes,
       })),
       paymentMethod,
-      paymentStatus: markPaid ? 'paid' : 'unpaid',
-      status: 'completed',
+      paymentStatus: effectivePaymentStatus,
+      ...(effectivePaymentStatus === 'partial'
+        ? { paidSen: Math.min(totalSen, parsedDepositSen) }
+        : {}),
+      status: isManual ? 'pending' : 'completed',
+      channel: isManual ? 'online' : 'pos',
+      fulfillmentType: isManual ? manualFulfillment : 'pickup',
+      postageZone: isManual && manualFulfillment === 'postage' ? postageZone : null,
+      deliveryAddress:
+        isManual && manualFulfillment !== 'pickup' ? deliveryAddress.trim() || undefined : undefined,
+      deliveryNotes:
+        isManual && manualFulfillment !== 'pickup' ? trimmedNotes || undefined : undefined,
+      deliveryFeeSen,
       discountSen,
       customerName: customerName.trim() || undefined,
+      customerPhone: isManual ? customerPhone.trim() || undefined : undefined,
       tableOrPickup,
+      notes: manualNotes,
     };
+
+    const fulfillmentLabel = isManual
+      ? manualFulfillment === 'postage'
+        ? `Postage (${postageZone === 'east' ? 'East MY' : 'West MY'})`
+        : manualFulfillment === 'delivery'
+          ? 'Delivery'
+          : tableOrPickup || 'Pickup'
+      : tableOrPickup || 'In-Store';
 
     const makeReceipt = (queueNumber: string) =>
       formatOrderReceiptText({
@@ -322,10 +463,32 @@ export const PosTab: React.FC<PosTabProps> = ({ currency, storeName }) => {
         subtotalSen,
         discountSen,
         totalSen,
-        fulfillmentLabel: tableOrPickup,
-        paymentLabel: paymentMethod === 'duitnow_qr' ? 'DuitNow QR' : 'Cash',
+        fulfillmentLabel,
+        paymentLabel: `${paymentMethod === 'duitnow_qr' ? 'DuitNow QR' : 'Cash'} (${
+          effectivePaymentStatus === 'paid'
+            ? 'Paid'
+            : effectivePaymentStatus === 'partial'
+              ? `Deposit ${currency} ${(Math.min(totalSen, parsedDepositSen) / 100).toFixed(2)}`
+              : 'Unpaid'
+        })`,
         customerName: customerName.trim() || null,
       });
+
+    const submittedPhone = isManual ? customerPhone.trim() || null : null;
+
+    const resetTicketForm = () => {
+      setTicket([]);
+      setTableNo('');
+      setCustomerName('');
+      setCustomerPhone('');
+      setDeliveryAddress('');
+      setDeliveryNotes('');
+      setDeliveryFeeStr('');
+      setDeliveryFeeTouched(false);
+      setDiscountStr('');
+      setDepositPaidStr('');
+      setCashReceivedStr('');
+    };
 
     try {
       if (!navigator.onLine) {
@@ -337,16 +500,14 @@ export const PosTab: React.FC<PosTabProps> = ({ currency, storeName }) => {
       setLastSubmitted({
         queueNumber: res.order.queueNumber,
         total: res.order.totalSen / 100,
-        change: changeDue,
+        change: isManual ? null : changeDue,
+        isManual,
+        customerPhone: submittedPhone,
         receiptText: makeReceipt(res.order.queueNumber),
       });
-      setTicket([]);
-      setTableNo('');
-      setCustomerName('');
-      setDiscountStr('');
-      setCashReceivedStr('');
+      resetTicketForm();
     } catch (err) {
-      // Queue walk-in sale locally if offline or network is unreachable
+      // Queue sale locally if offline or network is unreachable
       if (!navigator.onLine || err instanceof TypeError) {
         const localNo = `OFF-${String(Date.now()).slice(-4)}`;
         const nextQueue: QueuedPosOrder[] = [
@@ -358,17 +519,15 @@ export const PosTab: React.FC<PosTabProps> = ({ currency, storeName }) => {
         setLastSubmitted({
           queueNumber: localNo,
           total: totalSen / 100,
-          change: changeDue,
+          change: isManual ? null : changeDue,
           offline: true,
+          isManual,
+          customerPhone: submittedPhone,
           receiptText: makeReceipt(localNo),
         });
-        setTicket([]);
-        setTableNo('');
-        setCustomerName('');
-        setDiscountStr('');
-        setCashReceivedStr('');
+        resetTicketForm();
       } else {
-        setError(err instanceof Error ? err.message : 'Failed to submit POS order');
+        setError(err instanceof Error ? err.message : 'Failed to submit order');
       }
     } finally {
       setSubmitting(false);
@@ -464,7 +623,9 @@ export const PosTab: React.FC<PosTabProps> = ({ currency, storeName }) => {
       {/* Slim Ticket Header */}
       <div className="h-11 px-3.5 border-b border-[#E4E4E7] flex items-center justify-between shrink-0">
         <div className="flex items-baseline gap-1.5 min-w-0">
-          <h2 className="font-display text-[13.5px] font-bold text-[#18181B]">Ticket</h2>
+          <h2 className="font-display text-[13.5px] font-bold text-[#18181B]">
+            {ticketMode === 'manual' ? 'New Order' : 'Ticket'}
+          </h2>
           {totalCount > 0 && (
             <span className="text-[11.5px] font-medium text-[#71717A] tabular-nums">
               · {totalCount}
@@ -494,12 +655,46 @@ export const PosTab: React.FC<PosTabProps> = ({ currency, storeName }) => {
         </div>
       </div>
 
+      {/* Mode Switcher: Walk-in POS vs Manual Order (WhatsApp / IG / Delivery / Postage) */}
+      <div className="px-3 py-2 border-b border-[#F4F4F5] bg-[#FAFAFA] shrink-0">
+        <div className="grid grid-cols-2 gap-0.5 p-0.5 bg-[#EAECE8] rounded-lg">
+          <button
+            type="button"
+            onClick={() => switchTicketMode('pos')}
+            className={`h-7 px-2 rounded-md text-[11px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
+              ticketMode === 'pos'
+                ? 'bg-white text-[#18181B] shadow-2xs'
+                : 'text-[#52525B] hover:text-[#18181B]'
+            }`}
+          >
+            <Store className="w-3 h-3 shrink-0" />
+            <span>Walk-in POS</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => switchTicketMode('manual')}
+            className={`h-7 px-2 rounded-md text-[11px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
+              ticketMode === 'manual'
+                ? 'bg-white text-[#18181B] shadow-2xs'
+                : 'text-[#52525B] hover:text-[#18181B]'
+            }`}
+          >
+            <ClipboardList className="w-3 h-3 shrink-0" />
+            <span>Manual Order</span>
+          </button>
+        </div>
+      </div>
+
       {/* Last Submitted Success Banner */}
       {lastSubmitted && ticket.length === 0 && (
         <div className="m-3 p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-center space-y-1 shrink-0">
           <CheckCircle2 className="w-6 h-6 text-emerald-600 mx-auto" />
           <p className="text-[11px] font-semibold text-emerald-800">
-            {lastSubmitted.offline ? 'Saved Offline (Will Sync)' : 'Order Recorded · Queue'}
+            {lastSubmitted.offline
+              ? 'Saved Offline (Will Sync)'
+              : lastSubmitted.isManual
+                ? 'Pending Order Created · Queue'
+                : 'Order Recorded · Queue'}
           </p>
           <p className="font-display text-[24px] font-extrabold text-[#18181B] tabular-nums leading-none">
             {lastSubmitted.queueNumber}
@@ -514,13 +709,13 @@ export const PosTab: React.FC<PosTabProps> = ({ currency, storeName }) => {
           </p>
           {lastSubmitted.receiptText && (
             <a
-              href={buildWhatsAppUrl(lastSubmitted.receiptText)}
+              href={buildWhatsAppUrl(lastSubmitted.receiptText, lastSubmitted.customerPhone)}
               target="_blank"
               rel="noreferrer"
               className="mt-1 inline-flex items-center justify-center gap-1.5 h-7.5 px-3 rounded-lg bg-white hover:bg-[#F4F4F5] border border-[#D4D4D8] text-[#18181B] text-[11px] font-semibold transition-colors"
             >
               <WhatsAppIcon className="w-3.5 h-3.5 text-[#25D366] shrink-0" />
-              WhatsApp Receipt
+              {lastSubmitted.isManual ? 'Send WhatsApp Confirmation' : 'WhatsApp Receipt'}
             </a>
           )}
           {isSheet && (
@@ -595,88 +790,297 @@ export const PosTab: React.FC<PosTabProps> = ({ currency, storeName }) => {
         )}
       </div>
 
-      {/* Compact Register Controls */}
-      <div className="p-3 border-t border-[#E4E4E7] bg-[#FAFAFA] space-y-2 shrink-0 pb-[max(12px,env(safe-area-inset-bottom))]">
-        {/* Service & Payment Segmented Toggles */}
-        <div className="grid grid-cols-2 gap-1.5">
-          <div className="grid grid-cols-2 gap-0.5 p-0.5 bg-[#EAECE8] rounded-lg">
-            <button
-              type="button"
-              onClick={() => setServiceType('In-Store')}
-              className={`h-7 px-1 rounded-md text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap ${
-                serviceType === 'In-Store'
-                  ? 'bg-white text-[#18181B] shadow-2xs'
-                  : 'text-[#52525B]'
-              }`}
-            >
-              <Store className="w-3 h-3 shrink-0" />
-              <span>Store</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setServiceType('Pickup')}
-              className={`h-7 px-1 rounded-md text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap ${
-                serviceType === 'Pickup'
-                  ? 'bg-white text-[#18181B] shadow-2xs'
-                  : 'text-[#52525B]'
-              }`}
-            >
-              <ShoppingBag className="w-3 h-3 shrink-0" />
-              <span>Pickup</span>
-            </button>
-          </div>
+      {/* Compact Register / Manual Order Controls */}
+      <div className="p-3 border-t border-[#E4E4E7] bg-[#FAFAFA] space-y-2 shrink-0 max-h-[58%] overflow-y-auto no-scrollbar pb-[max(12px,env(safe-area-inset-bottom))]">
+        {ticketMode === 'manual' ? (
+          <>
+            {/* Fulfillment Selector: Pickup | Delivery | Postage */}
+            <div className="grid grid-cols-3 gap-0.5 p-0.5 bg-[#EAECE8] rounded-lg">
+              <button
+                type="button"
+                onClick={() => {
+                  setManualFulfillment('pickup');
+                  setDeliveryFeeTouched(false);
+                }}
+                className={`h-7 px-1 rounded-md text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer ${
+                  manualFulfillment === 'pickup'
+                    ? 'bg-white text-[#18181B] shadow-2xs'
+                    : 'text-[#52525B]'
+                }`}
+              >
+                <Store className="w-3 h-3 shrink-0" />
+                <span>Pickup</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setManualFulfillment('delivery');
+                  setDeliveryFeeTouched(false);
+                }}
+                className={`h-7 px-1 rounded-md text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer ${
+                  manualFulfillment === 'delivery'
+                    ? 'bg-white text-[#18181B] shadow-2xs'
+                    : 'text-[#52525B]'
+                }`}
+              >
+                <Bike className="w-3 h-3 shrink-0" />
+                <span>Delivery</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setManualFulfillment('postage');
+                  setDeliveryFeeTouched(false);
+                }}
+                className={`h-7 px-1 rounded-md text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer ${
+                  manualFulfillment === 'postage'
+                    ? 'bg-white text-[#18181B] shadow-2xs'
+                    : 'text-[#52525B]'
+                }`}
+              >
+                <Package className="w-3 h-3 shrink-0" />
+                <span>Postage</span>
+              </button>
+            </div>
 
-          <div className="grid grid-cols-2 gap-0.5 p-0.5 bg-[#EAECE8] rounded-lg">
-            <button
-              type="button"
-              onClick={() => setPaymentMethod('counter')}
-              className={`h-7 px-1 rounded-md text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap ${
-                paymentMethod === 'counter'
-                  ? 'bg-white text-[#18181B] shadow-2xs'
-                  : 'text-[#52525B]'
-              }`}
-            >
-              <Banknote className="w-3 h-3 shrink-0" />
-              <span>Cash</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setPaymentMethod('duitnow_qr')}
-              className={`h-7 px-1 rounded-md text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap ${
-                paymentMethod === 'duitnow_qr'
-                  ? 'bg-white text-[#18181B] shadow-2xs'
-                  : 'text-[#52525B]'
-              }`}
-            >
-              <QrCode className="w-3 h-3 shrink-0" />
-              <span>QR</span>
-            </button>
-          </div>
-        </div>
+            {/* Source & Payment Row */}
+            <div className="grid grid-cols-2 gap-1.5">
+              <select
+                aria-label="Order source"
+                value={orderSource}
+                onChange={(e) => setOrderSource(e.target.value)}
+                className="h-8 px-2 rounded-lg border border-[#E4E4E7] bg-white text-[11.5px] font-medium text-[#18181B] focus:outline-none focus:border-[#18181B]"
+              >
+                {ORDER_SOURCES.map((src) => (
+                  <option key={src} value={src}>
+                    {src}
+                  </option>
+                ))}
+              </select>
+              <div className="grid grid-cols-2 gap-0.5 p-0.5 bg-[#EAECE8] rounded-lg">
+                <button
+                  type="button"
+                  onClick={() => setPaymentMethod('duitnow_qr')}
+                  className={`h-7 px-1 rounded-md text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer ${
+                    paymentMethod === 'duitnow_qr'
+                      ? 'bg-white text-[#18181B] shadow-2xs'
+                      : 'text-[#52525B]'
+                  }`}
+                >
+                  <QrCode className="w-3 h-3 shrink-0" />
+                  <span>QR</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPaymentMethod('counter')}
+                  className={`h-7 px-1 rounded-md text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer ${
+                    paymentMethod === 'counter'
+                      ? 'bg-white text-[#18181B] shadow-2xs'
+                      : 'text-[#52525B]'
+                  }`}
+                >
+                  <Banknote className="w-3 h-3 shrink-0" />
+                  <span>Cash</span>
+                </button>
+              </div>
+            </div>
 
-        {/* Order Ref & Customer Name */}
-        <div className="grid grid-cols-2 gap-1.5">
-          {serviceType === 'In-Store' && (
-            <input
-              type="text"
-              maxLength={15}
-              value={tableNo}
-              onChange={(e) => setTableNo(e.target.value)}
-              placeholder="Ref #"
-              className="h-8 px-2.5 rounded-lg border border-[#E4E4E7] bg-white text-[11.5px] focus:outline-none focus:border-[#18181B]"
-            />
-          )}
-          <input
-            type="text"
-            maxLength={40}
-            value={customerName}
-            onChange={(e) => setCustomerName(e.target.value)}
-            placeholder="Customer name"
-            className={`h-8 px-2.5 rounded-lg border border-[#E4E4E7] bg-white text-[11.5px] focus:outline-none focus:border-[#18181B] ${
-              serviceType === 'Pickup' ? 'col-span-2' : ''
-            }`}
-          />
-        </div>
+            {/* Customer Name & Phone */}
+            <div className="grid grid-cols-2 gap-1.5">
+              <input
+                type="text"
+                maxLength={60}
+                value={customerName}
+                onChange={(e) => setCustomerName(e.target.value)}
+                placeholder="Customer name"
+                className="h-8 px-2.5 rounded-lg border border-[#E4E4E7] bg-white text-[11.5px] focus:outline-none focus:border-[#18181B]"
+              />
+              <input
+                type="tel"
+                maxLength={30}
+                value={customerPhone}
+                onChange={(e) => setCustomerPhone(e.target.value)}
+                placeholder="Phone (01x-...)"
+                className="h-8 px-2.5 rounded-lg border border-[#E4E4E7] bg-white text-[11.5px] focus:outline-none focus:border-[#18181B]"
+              />
+            </div>
+
+            {/* Postage Zone + Editable Delivery/Postage Fee */}
+            {manualFulfillment !== 'pickup' && (
+              <div className="space-y-1.5">
+                <div className="flex items-center gap-1.5">
+                  {manualFulfillment === 'postage' && (
+                    <div className="grid grid-cols-2 gap-0.5 p-0.5 bg-[#EAECE8] rounded-lg shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPostageZone('west');
+                          setDeliveryFeeTouched(false);
+                        }}
+                        className={`h-7 px-2 rounded-md text-[10.5px] font-semibold cursor-pointer ${
+                          postageZone === 'west'
+                            ? 'bg-white text-[#18181B] shadow-2xs'
+                            : 'text-[#52525B]'
+                        }`}
+                      >
+                        West MY
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPostageZone('east');
+                          setDeliveryFeeTouched(false);
+                        }}
+                        className={`h-7 px-2 rounded-md text-[10.5px] font-semibold cursor-pointer ${
+                          postageZone === 'east'
+                            ? 'bg-white text-[#18181B] shadow-2xs'
+                            : 'text-[#52525B]'
+                        }`}
+                      >
+                        East MY
+                      </button>
+                    </div>
+                  )}
+                  <div className="flex items-center gap-1.5 flex-1 min-w-0">
+                    <span className="text-[11px] font-medium text-[#71717A] shrink-0">
+                      {manualFulfillment === 'postage' ? 'Postage' : 'Delivery'} ({currency})
+                    </span>
+                    <input
+                      type="number"
+                      step="0.50"
+                      min="0"
+                      value={deliveryFeeStr}
+                      onChange={(e) => {
+                        setDeliveryFeeTouched(true);
+                        setDeliveryFeeStr(e.target.value);
+                      }}
+                      placeholder="0.00"
+                      className="flex-1 min-w-0 h-7.5 px-2 rounded-lg border border-[#E4E4E7] bg-white text-[11.5px] font-semibold tabular-nums text-right focus:outline-none focus:border-[#18181B]"
+                    />
+                  </div>
+                </div>
+
+                <textarea
+                  rows={2}
+                  maxLength={400}
+                  value={deliveryAddress}
+                  onChange={(e) => setDeliveryAddress(e.target.value)}
+                  placeholder={
+                    manualFulfillment === 'postage'
+                      ? 'Shipping address (paste from WhatsApp)...'
+                      : 'Delivery address...'
+                  }
+                  className="w-full px-2.5 py-1.5 rounded-lg border border-[#E4E4E7] bg-white text-[11.5px] leading-snug resize-none focus:outline-none focus:border-[#18181B]"
+                />
+              </div>
+            )}
+
+            {/* Pickup Time / Order Notes */}
+            <div className={manualFulfillment === 'pickup' ? 'grid grid-cols-2 gap-1.5' : ''}>
+              {manualFulfillment === 'pickup' && (
+                <input
+                  type="text"
+                  maxLength={50}
+                  value={tableNo}
+                  onChange={(e) => setTableNo(e.target.value)}
+                  placeholder="Pickup time / note"
+                  className="h-8 px-2.5 rounded-lg border border-[#E4E4E7] bg-white text-[11.5px] focus:outline-none focus:border-[#18181B]"
+                />
+              )}
+              <input
+                type="text"
+                maxLength={200}
+                value={deliveryNotes}
+                onChange={(e) => setDeliveryNotes(e.target.value)}
+                placeholder="Order notes (optional)"
+                className="w-full h-8 px-2.5 rounded-lg border border-[#E4E4E7] bg-white text-[11.5px] focus:outline-none focus:border-[#18181B]"
+              />
+            </div>
+          </>
+        ) : (
+          <>
+            {/* Service & Payment Segmented Toggles (Walk-in POS) */}
+            <div className="grid grid-cols-2 gap-1.5">
+              <div className="grid grid-cols-2 gap-0.5 p-0.5 bg-[#EAECE8] rounded-lg">
+                <button
+                  type="button"
+                  onClick={() => setServiceType('In-Store')}
+                  className={`h-7 px-1 rounded-md text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap ${
+                    serviceType === 'In-Store'
+                      ? 'bg-white text-[#18181B] shadow-2xs'
+                      : 'text-[#52525B]'
+                  }`}
+                >
+                  <Store className="w-3 h-3 shrink-0" />
+                  <span>Store</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setServiceType('Pickup')}
+                  className={`h-7 px-1 rounded-md text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap ${
+                    serviceType === 'Pickup'
+                      ? 'bg-white text-[#18181B] shadow-2xs'
+                      : 'text-[#52525B]'
+                  }`}
+                >
+                  <ShoppingBag className="w-3 h-3 shrink-0" />
+                  <span>Pickup</span>
+                </button>
+              </div>
+
+              <div className="grid grid-cols-2 gap-0.5 p-0.5 bg-[#EAECE8] rounded-lg">
+                <button
+                  type="button"
+                  onClick={() => setPaymentMethod('counter')}
+                  className={`h-7 px-1 rounded-md text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap ${
+                    paymentMethod === 'counter'
+                      ? 'bg-white text-[#18181B] shadow-2xs'
+                      : 'text-[#52525B]'
+                  }`}
+                >
+                  <Banknote className="w-3 h-3 shrink-0" />
+                  <span>Cash</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPaymentMethod('duitnow_qr')}
+                  className={`h-7 px-1 rounded-md text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap ${
+                    paymentMethod === 'duitnow_qr'
+                      ? 'bg-white text-[#18181B] shadow-2xs'
+                      : 'text-[#52525B]'
+                  }`}
+                >
+                  <QrCode className="w-3 h-3 shrink-0" />
+                  <span>QR</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Order Ref & Customer Name */}
+            <div className="grid grid-cols-2 gap-1.5">
+              {serviceType === 'In-Store' && (
+                <input
+                  type="text"
+                  maxLength={15}
+                  value={tableNo}
+                  onChange={(e) => setTableNo(e.target.value)}
+                  placeholder="Ref #"
+                  className="h-8 px-2.5 rounded-lg border border-[#E4E4E7] bg-white text-[11.5px] focus:outline-none focus:border-[#18181B]"
+                />
+              )}
+              <input
+                type="text"
+                maxLength={40}
+                value={customerName}
+                onChange={(e) => setCustomerName(e.target.value)}
+                placeholder="Customer name"
+                className={`h-8 px-2.5 rounded-lg border border-[#E4E4E7] bg-white text-[11.5px] focus:outline-none focus:border-[#18181B] ${
+                  serviceType === 'Pickup' ? 'col-span-2' : ''
+                }`}
+              />
+            </div>
+          </>
+        )}
 
         {/* Quick Booth Discount (RM or %) */}
         {ticket.length > 0 && (
@@ -720,8 +1124,8 @@ export const PosTab: React.FC<PosTabProps> = ({ currency, storeName }) => {
           </div>
         )}
 
-        {/* Cash Received & Change Calculator */}
-        {paymentMethod === 'counter' && ticket.length > 0 && (
+        {/* Cash Received & Change Calculator (Walk-in POS only) */}
+        {ticketMode === 'pos' && paymentMethod === 'counter' && ticket.length > 0 && (
           <div className="space-y-1.5">
             <div className="flex items-center gap-1.5">
               <span className="text-[11px] font-medium text-[#71717A] shrink-0">
@@ -767,16 +1171,70 @@ export const PosTab: React.FC<PosTabProps> = ({ currency, storeName }) => {
           </div>
         )}
 
-        {/* Mark Paid toggle */}
-        <label className="flex items-center justify-between text-[11.5px] text-[#52525B] cursor-pointer select-none pt-0.5">
-          <span>Mark as paid</span>
-          <input
-            type="checkbox"
-            checked={markPaid}
-            onChange={(e) => setMarkPaid(e.target.checked)}
-            className="w-3.5 h-3.5 accent-[#18181B] rounded cursor-pointer"
-          />
-        </label>
+        {/* Payment Status: 3-way (Unpaid / Deposit / Paid) when Partial Payments enabled, else simple checkbox */}
+        {partialEnabled ? (
+          <div className="space-y-1.5 pt-0.5">
+            <div className="grid grid-cols-3 gap-0.5 p-0.5 bg-[#EAECE8] rounded-lg">
+              {(
+                [
+                  { id: 'unpaid', label: 'Unpaid' },
+                  { id: 'partial', label: 'Deposit' },
+                  { id: 'paid', label: 'Paid' },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => {
+                    setPaymentChoice(opt.id);
+                    setMarkPaid(opt.id === 'paid');
+                  }}
+                  className={`h-7 px-1 rounded-md text-[11px] font-semibold cursor-pointer transition-all ${
+                    paymentChoice === opt.id
+                      ? 'bg-white text-[#18181B] shadow-2xs'
+                      : 'text-[#52525B] hover:text-[#18181B]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+            {paymentChoice === 'partial' && (
+              <div className="flex items-center gap-2 bg-sky-50/70 border border-sky-200/80 rounded-lg px-2.5 py-1.5">
+                <span className="text-[11px] font-semibold text-sky-900 shrink-0">
+                  Paid ({currency})
+                </span>
+                <input
+                  type="number"
+                  step="0.50"
+                  min="0"
+                  max={totalAmount.toFixed(2)}
+                  value={depositPaidStr}
+                  onChange={(e) => setDepositPaidStr(e.target.value)}
+                  placeholder="0.00"
+                  className="w-24 h-7 px-2 rounded-md border border-sky-200 bg-white text-[11.5px] font-bold tabular-nums text-right text-[#18181B] focus:outline-none focus:border-sky-600"
+                />
+                <span className="text-[11px] font-medium text-sky-800 tabular-nums ml-auto truncate">
+                  Bal: {currency}{' '}
+                  {Math.max(0, totalAmount - (parseFloat(depositPaidStr) || 0)).toFixed(2)}
+                </span>
+              </div>
+            )}
+          </div>
+        ) : (
+          <label className="flex items-center justify-between text-[11.5px] text-[#52525B] cursor-pointer select-none pt-0.5">
+            <span>Mark as paid</span>
+            <input
+              type="checkbox"
+              checked={markPaid}
+              onChange={(e) => {
+                setMarkPaid(e.target.checked);
+                setPaymentChoice(e.target.checked ? 'paid' : 'unpaid');
+              }}
+              className="w-3.5 h-3.5 accent-[#18181B] rounded cursor-pointer"
+            />
+          </label>
+        )}
 
         {error && <p className="text-[11px] text-rose-600">{error}</p>}
 
@@ -788,7 +1246,13 @@ export const PosTab: React.FC<PosTabProps> = ({ currency, storeName }) => {
         >
           <span className="flex items-center gap-1.5">
             {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-            <span>{submitting ? 'Sending...' : 'Charge'}</span>
+            <span>
+              {submitting
+                ? 'Saving...'
+                : ticketMode === 'manual'
+                  ? 'Create Order'
+                  : 'Charge'}
+            </span>
           </span>
           <span className="tabular-nums">
             {currency} {totalAmount.toFixed(2)}

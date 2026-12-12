@@ -1,5 +1,4 @@
 import { getTenantHeaders } from '../lib/tenantContext';
-import { previewFetch } from '../lib/previewMockApi';
 import type { ModifierGroup, ProductVariant, StoreInfo } from '../types/menu';
 
 export type StaffRole = 'owner' | 'manager' | 'staff';
@@ -18,7 +17,7 @@ export interface AuthStatusResponse {
 }
 
 export type OrderStatus = 'pending' | 'preparing' | 'ready' | 'completed' | 'cancelled';
-export type PaymentStatus = 'unpaid' | 'pending_verification' | 'paid';
+export type PaymentStatus = 'unpaid' | 'pending_verification' | 'partial' | 'paid';
 
 export interface AdminOrderItem {
   id: string;
@@ -59,6 +58,7 @@ export interface AdminOrder {
   subtotalSen: number;
   discountSen: number;
   totalSen: number;
+  paidSen?: number;
   notes: string | null;
   createdAt: string;
   items: AdminOrderItem[];
@@ -195,7 +195,7 @@ export interface AnalyticsResponse {
 }
 
 async function apiJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await previewFetch(url, {
+  const res = await fetch(url, {
     credentials: 'include',
     ...init,
     headers: {
@@ -246,8 +246,15 @@ export const adminApi = {
       notes?: string;
     }>;
     paymentMethod: 'counter' | 'duitnow_qr';
-    paymentStatus: 'paid' | 'unpaid';
+    paymentStatus: 'paid' | 'unpaid' | 'partial';
+    paidSen?: number;
     status?: 'pending' | 'preparing' | 'ready' | 'completed';
+    channel?: 'pos' | 'online';
+    fulfillmentType?: 'pickup' | 'delivery' | 'postage';
+    postageZone?: 'west' | 'east' | null;
+    deliveryAddress?: string;
+    deliveryNotes?: string;
+    deliveryFeeSen?: number;
     discountSen?: number;
     customerName?: string;
     customerPhone?: string;
@@ -276,11 +283,16 @@ export const adminApi = {
       body: JSON.stringify({ status }),
     }),
 
-  updateOrderPayment: (id: string, paymentStatus: PaymentStatus) =>
-    apiJson<{ ok: boolean }>(`/api/admin/orders/${encodeURIComponent(id)}/payment`, {
-      method: 'PATCH',
-      body: JSON.stringify({ paymentStatus }),
-    }),
+  updateOrderPayment: (id: string, paymentStatus: PaymentStatus, paidSen?: number) =>
+    apiJson<{ ok: boolean; paymentStatus?: PaymentStatus; paidSen?: number }>(
+      `/api/admin/orders/${encodeURIComponent(id)}/payment`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(
+          paidSen !== undefined ? { paymentStatus, paidSen } : { paymentStatus }
+        ),
+      }
+    ),
 
   updateOrderShipping: (
     id: string,
@@ -353,7 +365,7 @@ export const adminApi = {
   uploadCategoryBanner: async (id: string, file: File): Promise<{ ok: boolean; bannerImageUrl: string }> => {
     const form = new FormData();
     form.append('file', file);
-    const res = await previewFetch(`/api/admin/categories/${encodeURIComponent(id)}/banner`, {
+    const res = await fetch(`/api/admin/categories/${encodeURIComponent(id)}/banner`, {
       method: 'POST',
       credentials: 'include',
       headers: getTenantHeaders(),
@@ -568,6 +580,8 @@ export const adminApi = {
     customUrl?: string | null;
     isOpen?: boolean;
     showBestSelling?: boolean;
+    defaultAdminTab?: 'pos' | 'orders';
+    partialPaymentEnabled?: boolean;
     duitnowLabel?: string | null;
     pickupEnabled?: boolean;
     pickupInstructions?: string | null;

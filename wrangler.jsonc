@@ -1,0 +1,48 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "bleemy",
+	"main": "worker/index.ts",
+	"compatibility_date": "2026-01-01",
+	"compatibility_flags": [
+		"nodejs_compat"
+	],
+	"assets": {
+		"directory": "./dist",
+		"binding": "ASSETS",
+		"not_found_handling": "single-page-application",
+		"run_worker_first": [
+			"/api/*",
+			"/media/*"
+		]
+	},
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "bleemy-db",
+			"database_id": "b70b18ce-b709-4d63-87b6-eaf4ec6697e0",
+			"migrations_dir": "drizzle"
+		},
+		{
+			"binding": "bleemy_db",
+			"database_name": "bleemy-db",
+			"database_id": "b70b18ce-b709-4d63-87b6-eaf4ec6697e0",
+			"remote": true
+		}
+	],
+	"r2_buckets": [
+		{
+			"binding": "MEDIA",
+			"bucket_name": "bleemy-media"
+		},
+		{
+			"bucket_name": "bleemy-media",
+			"binding": "bleemy_media",
+			"remote": true
+		}
+	],
+	"vars": {
+		"DEFAULT_STORE_SLUG": "atelier-kl",
+		"MULTI_TENANT": "true",
+		"TIMEZONE_OFFSET_MINUTES": "480"
+	}
+}

@@ -59,11 +59,17 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ store, onUpdated }) =>
   const [bgTheme, setBgTheme] = useState<BackgroundThemeId>(store.bgTheme ?? 'white');
   const [isOpen, setIsOpen] = useState(store.isOpen);
   const [showBestSelling, setShowBestSelling] = useState(store.showBestSelling ?? true);
+  const [defaultAdminTab, setDefaultAdminTab] = useState<'pos' | 'orders'>(
+    store.defaultAdminTab ?? 'pos'
+  );
   const [savingGeneral, setSavingGeneral] = useState(false);
   const [savedGeneral, setSavedGeneral] = useState(false);
 
-  // Payment settings (DuitNow)
+  // Payment settings (DuitNow & Partial Payments)
   const [duitnowLabel, setDuitnowLabel] = useState(store.duitnowLabel ?? '');
+  const [partialPaymentEnabled, setPartialPaymentEnabled] = useState(
+    Boolean(store.partialPaymentEnabled)
+  );
   const [qrUrl, setQrUrl] = useState<string | null>(store.duitnowQrUrl);
   const [savingPayments, setSavingPayments] = useState(false);
   const [savedPayments, setSavedPayments] = useState(false);
@@ -206,6 +212,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ store, onUpdated }) =>
         bgTheme,
         isOpen,
         showBestSelling,
+        defaultAdminTab,
       });
       onUpdated({
         ...store,
@@ -214,6 +221,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ store, onUpdated }) =>
         bgTheme,
         isOpen,
         showBestSelling,
+        defaultAdminTab,
       });
       setSavedGeneral(true);
       window.setTimeout(() => setSavedGeneral(false), 2000);
@@ -230,10 +238,12 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ store, onUpdated }) =>
       const trimmedLabel = duitnowLabel.trim() || null;
       await adminApi.updateSettings({
         duitnowLabel: trimmedLabel,
+        partialPaymentEnabled,
       });
       onUpdated({
         ...store,
         duitnowLabel: trimmedLabel,
+        partialPaymentEnabled,
         duitnowQrUrl: qrUrl,
       });
       setSavedPayments(true);
@@ -612,6 +622,42 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ store, onUpdated }) =>
                     onChange={(e) => setName(e.target.value)}
                     className={`${inputCls} max-w-md`}
                   />
+                </div>
+
+                {/* Default Dashboard View */}
+                <div className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-[12.5px] font-semibold text-[#18181B]">
+                      Default Dashboard View
+                    </p>
+                    <p className="text-[11.5px] text-[#71717A]">
+                      Choose whether Orders or POS opens first when visiting the dashboard.
+                    </p>
+                  </div>
+                  <div className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-[#F4F4F5] shrink-0 self-start sm:self-auto">
+                    <button
+                      type="button"
+                      onClick={() => setDefaultAdminTab('orders')}
+                      className={`h-8 px-3 rounded-md text-[12px] font-semibold transition-all cursor-pointer ${
+                        defaultAdminTab === 'orders'
+                          ? 'bg-[#18181B] text-white shadow-xs'
+                          : 'text-[#52525B] hover:text-[#18181B]'
+                      }`}
+                    >
+                      Orders First
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDefaultAdminTab('pos')}
+                      className={`h-8 px-3 rounded-md text-[12px] font-semibold transition-all cursor-pointer ${
+                        defaultAdminTab === 'pos'
+                          ? 'bg-[#18181B] text-white shadow-xs'
+                          : 'text-[#52525B] hover:text-[#18181B]'
+                      }`}
+                    >
+                      POS First
+                    </button>
+                  </div>
                 </div>
 
                 {/* Accepting Orders */}
@@ -1445,6 +1491,23 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ store, onUpdated }) =>
                     <p>
                       Buyers scan your QR, upload their payment slip at checkout, and the receipt appears inside your Orders ticket for 1-tap verification.
                     </p>
+                  </div>
+
+                  {/* Optional Partial Payments / Deposits Toggle */}
+                  <div className="rounded-xl border border-[#E4E4E7] p-3.5 flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-[12.5px] font-semibold text-[#18181B]">
+                        Allow Partial Payments / Deposits
+                      </p>
+                      <p className="text-[11.5px] text-[#71717A] mt-0.5">
+                        Enable recording deposits and balance due on manual/POS orders and receipt verification.
+                      </p>
+                    </div>
+                    <ToggleSwitch
+                      checked={partialPaymentEnabled}
+                      onChange={() => setPartialPaymentEnabled((v) => !v)}
+                      label="Allow partial payments and deposits"
+                    />
                   </div>
                 </div>
 

@@ -76,15 +76,20 @@ const STATUS_TEXT_COLOR: Record<OrderStatus, string> = {
 const PAYMENT_TEXT: Record<PaymentStatus, { label: string; cls: string }> = {
   unpaid: { label: 'Unpaid', cls: 'text-rose-600' },
   pending_verification: { label: 'Verify Receipt', cls: 'text-amber-700' },
+  partial: { label: 'Partial', cls: 'text-sky-700' },
   paid: { label: 'Paid', cls: 'text-emerald-700' },
 };
 
-export const OrdersTab: React.FC<{ currency: string; lalamoveEnabled?: boolean }> = ({
-  currency,
-  lalamoveEnabled = false,
-}) => {
+export const OrdersTab: React.FC<{
+  currency: string;
+  lalamoveEnabled?: boolean;
+  partialPaymentEnabled?: boolean;
+}> = ({ currency, lalamoveEnabled = false, partialPaymentEnabled = false }) => {
   const [orders, setOrders] = useState<AdminOrder[]>([]);
   const [filter, setFilter] = useState('active');
+  const [channelFilter, setChannelFilter] = useState<'exclude_walkin' | 'walkin_only'>(
+    'exclude_walkin'
+  );
   const [search, setSearch] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -92,7 +97,10 @@ export const OrdersTab: React.FC<{ currency: string; lalamoveEnabled?: boolean }
   const [busyId, setBusyId] = useState<string | null>(null);
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const [mobileDetailOpen, setMobileDetailOpen] = useState(false);
-  const [receiptUrl, setReceiptUrl] = useState<string | null>(null);
+  const [receiptOrderId, setReceiptOrderId] = useState<string | null>(null);
+  const [receiptAmountStr, setReceiptAmountStr] = useState('');
+  const [depositDraftStr, setDepositDraftStr] = useState('');
+  const [showDepositInput, setShowDepositInput] = useState(false);
   const [lalaError, setLalaError] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [shippingDrafts, setShippingDrafts] = useState<
@@ -257,13 +265,31 @@ export const OrdersTab: React.FC<{ currency: string; lalamoveEnabled?: boolean }
     await handleStatusChange(orderId, fromStatus, { skipUndo: true });
   };
 
-  const handlePaymentChange = async (orderId: string, paymentStatus: PaymentStatus) => {
+  const handlePaymentChange = async (
+    orderId: string,
+    paymentStatus: PaymentStatus,
+    paidSen?: number
+  ) => {
     setBusyId(orderId);
     try {
-      await adminApi.updateOrderPayment(orderId, paymentStatus);
+      const res = await adminApi.updateOrderPayment(orderId, paymentStatus, paidSen);
+      const nextStatus = res.paymentStatus ?? paymentStatus;
       setOrders((prev) =>
-        prev.map((o) => (o.id === orderId ? { ...o, paymentStatus } : o))
+        prev.map((o) => {
+          if (o.id !== orderId) return o;
+          const nextPaidSen =
+            res.paidSen !== undefined
+              ? res.paidSen
+              : nextStatus === 'paid'
+                ? o.totalSen
+                : nextStatus === 'unpaid'
+                  ? 0
+                  : paidSen ?? o.paidSen ?? 0;
+          return { ...o, paymentStatus: nextStatus, paidSen: nextPaidSen };
+        })
       );
+      setShowDepositInput(false);
+      setDepositDraftStr('');
       window.dispatchEvent(new Event('bleemy:orders-changed'));
     } finally {
       setBusyId(null);
@@ -319,8 +345,16 @@ export const OrdersTab: React.FC<{ currency: string; lalamoveEnabled?: boolean }
 
   const query = search.trim().toLowerCase();
 
+  const channelOrders = useMemo(
+    () =>
+      orders.filter((o) =>
+        channelFilter === 'walkin_only' ? o.channel === 'pos' : o.channel !== 'pos'
+      ),
+    [orders, channelFilter]
+  );
+
   const filteredOrders = useMemo(() => {
-    return orders.filter((o) => {
+    return channelOrders.filter((o) => {
       const statusMatch =
         filter === 'all'
           ? true
@@ -337,7 +371,7 @@ export const OrdersTab: React.FC<{ currency: string; lalamoveEnabled?: boolean }
         o.items.some((it) => it.titleSnapshot.toLowerCase().includes(query))
       );
     });
-  }, [orders, filter, query]);
+  }, [channelOrders, filter, query]);
 
   const totalPages = Math.max(1, Math.ceil(filteredOrders.length / ORDERS_PER_PAGE));
   const safePage = Math.min(page, totalPages);
@@ -346,10 +380,10 @@ export const OrdersTab: React.FC<{ currency: string; lalamoveEnabled?: boolean }
 
   const activeCount = useMemo(
     () =>
-      orders.filter(
+      channelOrders.filter(
         (o) => o.status === 'pending' || o.status === 'preparing' || o.status === 'ready'
       ).length,
-    [orders]
+    [channelOrders]
   );
 
   // Keep a valid selected order for the docked desktop/tablet inspector
@@ -530,24 +564,56 @@ export const OrdersTab: React.FC<{ currency: string; lalamoveEnabled?: boolean }
           </div>
 
           {/* DuitNow Receipt Proof Action Strip */}
-          {order.paymentProofUrl && (
-            <div className="p-2.5 rounded-xl bg-amber-50/75 border border-amber-200/80 flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <p className="text-[11.5px] font-semibold text-amber-950">Payment receipt uploaded</p>
-                <p className="text-[10.5px] text-amber-800">
-                  {order.paymentStatus === 'paid' ? 'Verified as paid' : 'Tap to inspect & verify'}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setReceiptUrl(order.paymentProofUrl)}
-                className="h-7 px-2.5 rounded-lg bg-white border border-amber-300 hover:bg-amber-50 text-amber-900 text-[11px] font-semibold flex items-center gap-1 shrink-0 cursor-pointer"
+          {order.paymentProofUrl && (() => {
+            const isVerified = order.paymentStatus === 'paid';
+            return (
+              <div
+                className={`p-2.5 rounded-xl border flex items-center justify-between gap-2 transition-colors ${
+                  isVerified
+                    ? 'bg-emerald-50/85 border-emerald-200'
+                    : 'bg-amber-50/75 border-amber-200/80'
+                }`}
               >
-                <ExternalLink className="w-3 h-3" />
-                View
-              </button>
-            </div>
-          )}
+                <div className="flex items-center gap-2 min-w-0">
+                  {isVerified && (
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                  )}
+                  <div className="min-w-0">
+                    <p
+                      className={`text-[11.5px] font-semibold ${
+                        isVerified ? 'text-emerald-950' : 'text-amber-950'
+                      }`}
+                    >
+                      {isVerified ? 'Receipt verified' : 'Payment receipt uploaded'}
+                    </p>
+                    <p
+                      className={`text-[10.5px] ${
+                        isVerified ? 'text-emerald-700' : 'text-amber-800'
+                      }`}
+                    >
+                      {isVerified ? 'Verified as paid · Tap to view or undo' : 'Tap to inspect & verify'}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const remainingSen = Math.max(0, order.totalSen - (order.paidSen ?? 0));
+                    setReceiptAmountStr((remainingSen / 100).toFixed(2));
+                    setReceiptOrderId(order.id);
+                  }}
+                  className={`h-7 px-2.5 rounded-lg bg-white border text-[11px] font-semibold flex items-center gap-1 shrink-0 cursor-pointer ${
+                    isVerified
+                      ? 'border-emerald-300 hover:bg-emerald-50 text-emerald-800'
+                      : 'border-amber-300 hover:bg-amber-50 text-amber-900'
+                  }`}
+                >
+                  <ExternalLink className="w-3 h-3" />
+                  View
+                </button>
+              </div>
+            );
+          })()}
 
           {/* Postage Fulfillment Block */}
           {order.fulfillmentType === 'postage' && (() => {
@@ -801,23 +867,107 @@ export const OrdersTab: React.FC<{ currency: string; lalamoveEnabled?: boolean }
                 {currency} {(order.totalSen / 100).toFixed(2)}
               </span>
             </div>
+            {order.paymentStatus === 'partial' && (
+              <>
+                <div className="flex items-center justify-between text-emerald-700 font-medium">
+                  <span>Paid (Deposit)</span>
+                  <span>
+                    {currency} {((order.paidSen ?? 0) / 100).toFixed(2)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between text-sky-700 font-bold">
+                  <span>Balance Due</span>
+                  <span>
+                    {currency} {(Math.max(0, order.totalSen - (order.paidSen ?? 0)) / 100).toFixed(2)}
+                  </span>
+                </div>
+              </>
+            )}
           </div>
         </div>
 
         {/* Pinned Ticket Actions Footer (Matches POS Register Footer) */}
         <div className="p-3 border-t border-[#E4E4E7] bg-[#FAFAFA] space-y-2 shrink-0 pb-[max(12px,env(safe-area-inset-bottom))]">
+          {/* Optional Inline Deposit Recorder */}
+          {partialPaymentEnabled &&
+            showDepositInput &&
+            order.paymentStatus !== 'paid' &&
+            order.status !== 'cancelled' && (
+              <div className="flex items-center gap-1.5 bg-sky-50/80 border border-sky-200 rounded-lg p-1.5">
+                <span className="text-[11px] font-semibold text-sky-900 pl-1 shrink-0">
+                  + {currency}
+                </span>
+                <input
+                  type="number"
+                  step="0.50"
+                  min="0"
+                  value={depositDraftStr}
+                  onChange={(e) => setDepositDraftStr(e.target.value)}
+                  placeholder={(
+                    Math.max(0, order.totalSen - (order.paidSen ?? 0)) / 100
+                  ).toFixed(2)}
+                  className="flex-1 min-w-0 h-7 px-2 rounded-md border border-sky-200 bg-white text-[11.5px] font-bold tabular-nums text-right focus:outline-none focus:border-sky-600"
+                />
+                <button
+                  type="button"
+                  disabled={isBusy}
+                  onClick={() => {
+                    const addSen = Math.max(0, Math.round((parseFloat(depositDraftStr) || 0) * 100));
+                    if (addSen <= 0) return;
+                    const nextPaid = Math.min(order.totalSen, (order.paidSen ?? 0) + addSen);
+                    handlePaymentChange(
+                      order.id,
+                      nextPaid >= order.totalSen ? 'paid' : 'partial',
+                      nextPaid
+                    );
+                  }}
+                  className="h-7 px-2.5 rounded-md bg-sky-700 hover:bg-sky-800 text-white text-[11px] font-semibold cursor-pointer disabled:opacity-50"
+                >
+                  Save
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowDepositInput(false);
+                    setDepositDraftStr('');
+                  }}
+                  className="w-7 h-7 rounded-md hover:bg-sky-100 text-sky-700 flex items-center justify-center cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+
           {/* Secondary Utility Actions */}
           <div className="flex items-center gap-1.5">
             {order.paymentStatus !== 'paid' && order.status !== 'cancelled' && (
-              <button
-                type="button"
-                disabled={isBusy}
-                onClick={() => handlePaymentChange(order.id, 'paid')}
-                className="flex-1 h-8.5 px-2.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-[11.5px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap"
-              >
-                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                <span>Mark Paid</span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  disabled={isBusy}
+                  onClick={() => handlePaymentChange(order.id, 'paid', order.totalSen)}
+                  className="flex-1 h-8.5 px-2.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-[11.5px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    {order.paymentStatus === 'partial'
+                      ? `Collect ${currency} ${(
+                          Math.max(0, order.totalSen - (order.paidSen ?? 0)) / 100
+                        ).toFixed(2)}`
+                      : 'Mark Paid'}
+                  </span>
+                </button>
+                {partialPaymentEnabled && !showDepositInput && (
+                  <button
+                    type="button"
+                    disabled={isBusy}
+                    onClick={() => setShowDepositInput(true)}
+                    className="h-8.5 px-2.5 rounded-lg bg-sky-50 hover:bg-sky-100 border border-sky-200 text-sky-800 text-[11.5px] font-semibold cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                  >
+                    Deposit
+                  </button>
+                )}
+              </>
             )}
 
             <a
@@ -994,7 +1144,7 @@ export const OrdersTab: React.FC<{ currency: string; lalamoveEnabled?: boolean }
               <Search className="w-3.5 h-3.5" />
             </button>
 
-            <div className="relative hidden xl:block w-36">
+            <div className="relative hidden xl:block w-40">
               <Search className="w-3.5 h-3.5 text-[#71717A] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
@@ -1017,16 +1167,6 @@ export const OrdersTab: React.FC<{ currency: string; lalamoveEnabled?: boolean }
                 </button>
               )}
             </div>
-
-            <button
-              type="button"
-              onClick={() => loadOrders(true)}
-              aria-label="Refresh orders"
-              title="Refresh orders"
-              className="h-7.5 w-7.5 rounded-lg bg-[#F4F4F5] hover:bg-[#E4E4E7] text-[#52525B] hover:text-[#18181B] flex items-center justify-center shrink-0 cursor-pointer transition-colors"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
-            </button>
           </div>
         </div>
 
@@ -1044,12 +1184,12 @@ export const OrdersTab: React.FC<{ currency: string; lalamoveEnabled?: boolean }
           </div>
         )}
 
-        {/* Scrollable Compact Order Queue */}
-        <div className="flex-1 overflow-y-auto px-3 sm:px-4 py-3 pb-16 space-y-2 no-scrollbar">
+        {/* Scrollable Full-Width Edge-to-Edge Order Queue */}
+        <div className="flex-1 overflow-y-auto pb-4 bg-white no-scrollbar">
           {loading ? (
             <div className="py-16 text-center text-[12.5px] text-[#71717A]">Loading orders...</div>
           ) : filteredOrders.length === 0 ? (
-            <div className="bg-white rounded-xl border border-[#E4E4E7] py-14 text-center">
+            <div className="py-14 px-4 text-center">
               <Clock className="w-6 h-6 text-[#A1A1AA] mx-auto mb-2" />
               <p className="font-display text-[14px] font-semibold text-[#18181B]">
                 No orders in this view
@@ -1060,7 +1200,7 @@ export const OrdersTab: React.FC<{ currency: string; lalamoveEnabled?: boolean }
             </div>
           ) : (
             <>
-              <div className="space-y-2">
+              <div className="divide-y divide-[#E4E4E7]/80 border-b border-[#E4E4E7]/80">
                 {paginatedOrders.map((order) => {
                   const isSelected = activeOrder?.id === order.id;
                   const payInfo = PAYMENT_TEXT[order.paymentStatus];
@@ -1075,6 +1215,26 @@ export const OrdersTab: React.FC<{ currency: string; lalamoveEnabled?: boolean }
                     .join(', ')
                     .concat(order.items.length > 2 ? ` +${order.items.length - 2}` : '');
 
+                  const isPaid = order.paymentStatus === 'paid';
+                  const isPendingVerify = order.paymentStatus === 'pending_verification';
+                  const isPartial = order.paymentStatus === 'partial';
+
+                  const rowBgCls = isPaid
+                    ? isSelected
+                      ? 'bg-emerald-50/95 md:border-l-emerald-500/75'
+                      : 'bg-emerald-50/50 hover:bg-emerald-50/80 border-l-transparent'
+                    : isPendingVerify
+                    ? isSelected
+                      ? 'bg-amber-50/95 md:border-l-amber-400/85'
+                      : 'bg-amber-50/55 hover:bg-amber-50/85 border-l-transparent'
+                    : isPartial
+                    ? isSelected
+                      ? 'bg-sky-50/95 md:border-l-sky-500/75'
+                      : 'bg-sky-50/50 hover:bg-sky-50/80 border-l-transparent'
+                    : isSelected
+                    ? 'bg-[#F4F4F5]/90 md:border-l-[#71717A]/60'
+                    : 'bg-white hover:bg-[#FAFAFA] border-l-transparent';
+
                   return (
                     <div
                       key={order.id}
@@ -1087,11 +1247,7 @@ export const OrdersTab: React.FC<{ currency: string; lalamoveEnabled?: boolean }
                           handleSelectOrder(order);
                         }
                       }}
-                      className={`w-full text-left bg-white rounded-xl border px-3.5 py-2.5 transition-all cursor-pointer flex items-center justify-between gap-3 ${
-                        isSelected
-                          ? 'md:border-[#18181B] md:ring-1 md:ring-[#18181B] border-[#E4E4E7]'
-                          : 'border-[#E4E4E7] hover:border-[#A1A1AA]'
-                      }`}
+                      className={`w-full text-left border-l-[3px] px-3.5 sm:px-4 py-3 transition-colors cursor-pointer flex items-center justify-between gap-3 ${rowBgCls}`}
                     >
                       <div className="min-w-0 flex-1 space-y-1">
                         {/* Top Meta Line */}
@@ -1170,6 +1326,12 @@ export const OrdersTab: React.FC<{ currency: string; lalamoveEnabled?: boolean }
                               Paid
                             </span>
                           )}
+                          {order.paymentStatus === 'partial' && (
+                            <span className="block text-[10.5px] font-medium text-sky-700 tabular-nums">
+                              Bal {currency}{' '}
+                              {(Math.max(0, order.totalSen - (order.paidSen ?? 0)) / 100).toFixed(2)}
+                            </span>
+                          )}
                         </div>
 
                         {nextAction ? (
@@ -1198,7 +1360,7 @@ export const OrdersTab: React.FC<{ currency: string; lalamoveEnabled?: boolean }
               </div>
 
               {totalPages > 1 && (
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 sm:px-4 py-3">
                   <span className="text-[11.5px] text-[#71717A] tabular-nums">
                     {startIdx + 1}–{Math.min(startIdx + ORDERS_PER_PAGE, filteredOrders.length)} of{' '}
                     {filteredOrders.length}
@@ -1231,6 +1393,53 @@ export const OrdersTab: React.FC<{ currency: string; lalamoveEnabled?: boolean }
             </>
           )}
         </div>
+
+        {/* Pinned Bottom Bar: Walk-in Filter Toggle (Left) + Refresh (Right) */}
+        <div className="shrink-0 bg-white border-t border-[#E4E4E7] px-3 sm:px-4 py-2 pb-[max(8px,env(safe-area-inset-bottom))] flex items-center justify-between gap-2">
+          <div className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-[#F4F4F5] min-w-0">
+            <button
+              type="button"
+              onClick={() => {
+                setChannelFilter('exclude_walkin');
+                if (filter === 'all') setFilter('active');
+                setPage(1);
+              }}
+              className={`h-7.5 px-2.5 sm:px-3 rounded-md text-[11.5px] font-semibold transition-all cursor-pointer whitespace-nowrap ${
+                channelFilter === 'exclude_walkin'
+                  ? 'bg-white text-[#18181B] shadow-2xs'
+                  : 'text-[#52525B] hover:text-[#18181B]'
+              }`}
+            >
+              Exclude Walk-in
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setChannelFilter('walkin_only');
+                if (filter === 'active') setFilter('all');
+                setPage(1);
+              }}
+              className={`h-7.5 px-2.5 sm:px-3 rounded-md text-[11.5px] font-semibold transition-all cursor-pointer whitespace-nowrap ${
+                channelFilter === 'walkin_only'
+                  ? 'bg-white text-[#18181B] shadow-2xs'
+                  : 'text-[#52525B] hover:text-[#18181B]'
+              }`}
+            >
+              Walk-in Only
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => loadOrders(true)}
+            aria-label="Refresh orders"
+            title="Refresh orders"
+            className="h-8 px-2.5 rounded-lg bg-[#F4F4F5] hover:bg-[#E4E4E7] text-[#52525B] hover:text-[#18181B] text-[11.5px] font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+            <span className="hidden sm:inline">Refresh</span>
+          </button>
+        </div>
       </div>
 
       {/* RIGHT: Docked Order Ticket Inspector (Exact Same Width as POS Ticket) */}
@@ -1255,7 +1464,7 @@ export const OrdersTab: React.FC<{ currency: string; lalamoveEnabled?: boolean }
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-5 left-1/2 -translate-x-1/2 z-40 bg-[#18181B] text-white text-[12px] font-medium pl-3.5 pr-2 py-1.5 rounded-full shadow-xl flex items-center gap-2.5 max-w-[92vw]"
+          className="fixed bottom-16 left-1/2 -translate-x-1/2 z-40 bg-[#18181B] text-white text-[12px] font-medium pl-3.5 pr-2 py-1.5 rounded-full shadow-xl flex items-center gap-2.5 max-w-[92vw]"
         >
           <span className="truncate">
             <strong>#{undoToast.queueNumber}</strong> → {STATUS_LABEL[undoToast.toStatus]}
@@ -1280,36 +1489,167 @@ export const OrdersTab: React.FC<{ currency: string; lalamoveEnabled?: boolean }
       )}
 
       {/* DuitNow Receipt Viewer Modal */}
-      {receiptUrl && (
-        <div
-          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-4"
-          onClick={() => setReceiptUrl(null)}
-        >
+      {receiptOrderId && (() => {
+        const receiptOrder = orders.find((o) => o.id === receiptOrderId);
+        if (!receiptOrder || !receiptOrder.paymentProofUrl) return null;
+        const isVerified = receiptOrder.paymentStatus === 'paid';
+        const isReceiptBusy = busyId === receiptOrder.id;
+        const isPdf = receiptOrder.paymentProofUrl.toLowerCase().endsWith('.pdf');
+
+        return (
           <div
-            className="bg-white rounded-2xl max-w-[440px] w-full p-4 shadow-xl"
-            onClick={(e) => e.stopPropagation()}
+            className="fixed inset-0 z-50 bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-4"
+            onClick={() => setReceiptOrderId(null)}
           >
-            <div className="flex items-center justify-between pb-3 mb-3 border-b border-[#E4E4E7]">
-              <h3 className="font-display text-[14.5px] font-bold text-[#18181B]">
-                DuitNow Payment Receipt
-              </h3>
-              <button
-                type="button"
-                aria-label="Close receipt preview"
-                onClick={() => setReceiptUrl(null)}
-                className="w-8 h-8 rounded-lg hover:bg-[#F4F4F5] flex items-center justify-center text-[#52525B] cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
+            <div
+              className="bg-white rounded-2xl max-w-[460px] w-full p-4 shadow-xl space-y-3"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-start justify-between gap-3 pb-3 border-b border-[#E4E4E7]">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h3 className="font-display text-[14.5px] font-bold text-[#18181B]">
+                      DuitNow Payment Receipt
+                    </h3>
+                    <span
+                      className={`text-[10.5px] font-semibold px-2 py-0.5 rounded-full inline-flex items-center gap-1 ${
+                        isVerified
+                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                          : 'bg-amber-50 text-amber-700 border border-amber-200'
+                      }`}
+                    >
+                      {isVerified ? (
+                        <>
+                          <CheckCircle2 className="w-3 h-3" />
+                          Verified
+                        </>
+                      ) : (
+                        <>
+                          <Clock className="w-3 h-3" />
+                          Pending Verification
+                        </>
+                      )}
+                    </span>
+                  </div>
+                  <p className="text-[11.5px] text-[#71717A] mt-0.5 tabular-nums">
+                    Order <strong className="text-[#18181B]">#{receiptOrder.queueNumber}</strong> ·
+                    Expected total{' '}
+                    <strong className="text-[#18181B]">
+                      {currency} {(receiptOrder.totalSen / 100).toFixed(2)}
+                    </strong>
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  aria-label="Close receipt preview"
+                  onClick={() => setReceiptOrderId(null)}
+                  className="w-8 h-8 rounded-lg hover:bg-[#F4F4F5] flex items-center justify-center text-[#52525B] shrink-0 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {isPdf ? (
+                <div className="w-full h-[55vh] rounded-xl overflow-hidden bg-[#F4F4F5] border border-[#E4E4E7]">
+                  <iframe
+                    src={receiptOrder.paymentProofUrl}
+                    title="Customer payment receipt PDF"
+                    className="w-full h-full"
+                  />
+                </div>
+              ) : (
+                <img
+                  src={receiptOrder.paymentProofUrl}
+                  alt="Customer payment receipt"
+                  className="w-full max-h-[60vh] object-contain rounded-xl bg-[#F4F4F5]"
+                />
+              )}
+
+              <div className="pt-2 border-t border-[#E4E4E7] space-y-2">
+                {!isVerified && partialPaymentEnabled && (
+                  <div className="flex items-center justify-between gap-2 bg-sky-50/70 border border-sky-200/80 rounded-xl px-3 py-2">
+                    <div className="text-[11.5px] text-sky-900">
+                      <span className="font-semibold">Amount received</span>
+                      <span className="block text-[10.5px] text-sky-700">
+                        Enter deposit amount or leave full total
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <span className="text-[11.5px] font-semibold text-sky-900">{currency}</span>
+                      <input
+                        type="number"
+                        step="0.50"
+                        min="0"
+                        max={(receiptOrder.totalSen / 100).toFixed(2)}
+                        value={receiptAmountStr}
+                        onChange={(e) => setReceiptAmountStr(e.target.value)}
+                        className="w-24 h-8 px-2 rounded-lg border border-sky-200 bg-white text-[12px] font-bold tabular-nums text-right text-[#18181B] focus:outline-none focus:border-sky-600"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                <div className="flex items-center gap-2">
+                  {isVerified ? (
+                    <>
+                      <div className="flex-1 h-9 px-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-[12px] font-semibold flex items-center justify-center gap-1.5">
+                        <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                        <span>Receipt Verified</span>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={isReceiptBusy}
+                        onClick={() =>
+                          handlePaymentChange(receiptOrder.id, 'pending_verification', 0)
+                        }
+                        className="h-9 px-3.5 rounded-xl bg-white hover:bg-[#F4F4F5] border border-[#E4E4E7] text-[#52525B] hover:text-[#18181B] text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 shrink-0"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        <span>Undo Verify</span>
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={isReceiptBusy}
+                      onClick={() => {
+                        if (partialPaymentEnabled) {
+                          const enteredSen = Math.max(
+                            0,
+                            Math.round((parseFloat(receiptAmountStr) || 0) * 100)
+                          );
+                          const totalCollected = Math.min(
+                            receiptOrder.totalSen,
+                            (receiptOrder.paidSen ?? 0) + enteredSen
+                          );
+                          const nextStatus: PaymentStatus =
+                            totalCollected >= receiptOrder.totalSen ? 'paid' : 'partial';
+                          handlePaymentChange(receiptOrder.id, nextStatus, totalCollected);
+                        } else {
+                          handlePaymentChange(receiptOrder.id, 'paid', receiptOrder.totalSen);
+                        }
+                      }}
+                      className="w-full h-9.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[12.5px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 transition-colors"
+                    >
+                      <CheckCircle2 className="w-4 h-4 shrink-0" />
+                      <span>
+                        {isReceiptBusy
+                          ? 'Verifying...'
+                          : partialPaymentEnabled &&
+                              Math.round((parseFloat(receiptAmountStr) || 0) * 100) +
+                                (receiptOrder.paidSen ?? 0) <
+                                receiptOrder.totalSen
+                            ? 'Verify Deposit (Partial)'
+                            : 'Verify Receipt & Mark Paid'}
+                      </span>
+                    </button>
+                  )}
+                </div>
+              </div>
             </div>
-            <img
-              src={receiptUrl}
-              alt="Customer payment receipt"
-              className="w-full max-h-[70vh] object-contain rounded-xl bg-[#F4F4F5]"
-            />
           </div>
-        </div>
-      )}
+        );
+      })()}
     </div>
   );
 };

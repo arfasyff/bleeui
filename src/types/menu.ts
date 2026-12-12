@@ -46,6 +46,8 @@ export interface StoreInfo {
   currency: string;
   isOpen: boolean;
   showBestSelling?: boolean;
+  defaultAdminTab?: 'pos' | 'orders';
+  partialPaymentEnabled?: boolean;
   duitnowQrUrl: string | null;
   duitnowLabel: string | null;
   pickupEnabled?: boolean;
@@ -168,7 +170,7 @@ export interface PlacedOrder {
   postageZone?: 'west' | 'east' | null;
   totalWeightGrams?: number;
   paymentMethod: PaymentMethod;
-  paymentStatus: 'unpaid' | 'pending_verification' | 'paid';
+  paymentStatus: 'unpaid' | 'pending_verification' | 'partial' | 'paid';
   subtotalSen: number;
   discountSen: number;
   deliveryFeeSen?: number;
