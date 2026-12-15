@@ -11,14 +11,19 @@ import {
   Package,
   QrCode,
   Search,
+  SlidersHorizontal,
   Store,
   Trash2,
   Upload,
 } from 'lucide-react';
-import { BACKGROUND_THEMES, LIGHT_THEMES } from '../../data/themes';
 import { geocodeAddressApi } from '../../lib/api';
 import { getStorefrontHref } from '../../lib/tenantContext';
-import type { BackgroundThemeId, StoreInfo } from '../../types/menu';
+import type { StoreInfo } from '../../types/menu';
+import {
+  SURFACE_OPTIONS,
+  getEffectivePrimaryHex,
+  mergeStorefrontConfig,
+} from '../../types/storefrontConfig';
 import { adminApi } from '../adminApi';
 
 interface SettingsTabProps {
@@ -56,12 +61,16 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ store, onUpdated }) =>
 
   // General settings
   const [name, setName] = useState(store.name);
-  const [themeId, setThemeId] = useState(store.themeId);
-  const [bgTheme, setBgTheme] = useState<BackgroundThemeId>(store.bgTheme ?? 'white');
   const [isOpen, setIsOpen] = useState(store.isOpen);
   const [showBestSelling, setShowBestSelling] = useState(store.showBestSelling ?? true);
   const [defaultAdminTab, setDefaultAdminTab] = useState<'pos' | 'orders'>(
     store.defaultAdminTab ?? 'pos'
+  );
+  const [resolvedAppearance, setResolvedAppearance] = useState(() =>
+    mergeStorefrontConfig(store.storefrontConfig, {
+      themeId: store.themeId,
+      bgTheme: store.bgTheme,
+    })
   );
   const [savingGeneral, setSavingGeneral] = useState(false);
   const [savedGeneral, setSavedGeneral] = useState(false);
@@ -149,7 +158,12 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ store, onUpdated }) =>
     adminApi
       .getSettings()
       .then((s) => {
-        setBgTheme(s.bgTheme ?? 'white');
+        setResolvedAppearance(
+          mergeStorefrontConfig(s.storefrontConfig, {
+            themeId: s.themeId,
+            bgTheme: s.bgTheme,
+          })
+        );
         setShowBestSelling(s.showBestSelling ?? true);
         setPickupEnabled(s.pickupEnabled ?? true);
         setHeroSubtitle(s.heroSubtitle ?? '');
@@ -209,8 +223,6 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ store, onUpdated }) =>
     try {
       await adminApi.updateSettings({
         name,
-        themeId,
-        bgTheme,
         isOpen,
         showBestSelling,
         defaultAdminTab,
@@ -218,8 +230,6 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ store, onUpdated }) =>
       onUpdated({
         ...store,
         name,
-        themeId,
-        bgTheme,
         isOpen,
         showBestSelling,
         defaultAdminTab,
@@ -599,7 +609,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ store, onUpdated }) =>
                   General Store Settings
                 </h2>
                 <p className="text-[12px] text-[#71717A] mt-0.5">
-                  Store identity, live order acceptance, and visual storefront theme.
+                  Store identity, live order acceptance, and dashboard defaults.
                 </p>
               </div>
 
@@ -702,85 +712,54 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ store, onUpdated }) =>
                   />
                 </div>
 
-                {/* Storefront Theme */}
-                <div className="p-5 space-y-3">
-                  <div>
-                    <p className="text-[12.5px] font-semibold text-[#18181B]">Storefront Theme</p>
-                    <p className="text-[11.5px] text-[#71717A] mt-0.5">
-                      Choose the color palette applied to your customer-facing storefront.
+                {/* Storefront Appearance (Single Source of Truth in Visual Customizer) */}
+                <div className="p-5 flex flex-wrap items-center justify-between gap-4">
+                  <div className="min-w-0">
+                    <p className="text-[12.5px] font-semibold text-[#18181B]">
+                      Storefront Appearance
                     </p>
-                  </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                    {LIGHT_THEMES.map((t) => {
-                      const selected = themeId === t.id;
-                      return (
-                        <button
-                          key={t.id}
-                          type="button"
-                          onClick={() => setThemeId(t.id)}
-                          className={`h-9 px-3 rounded-lg border text-[12px] flex items-center justify-between gap-2 cursor-pointer transition-all ${
-                            selected
-                              ? 'border-[#18181B] bg-[#FAFAFA] text-[#18181B] font-semibold ring-1 ring-[#18181B]'
-                              : 'border-[#E4E4E7] bg-white text-[#52525B] font-medium hover:border-[#A1A1AA] hover:text-[#18181B]'
-                          }`}
-                        >
-                          <span className="flex items-center gap-2 min-w-0">
-                            <span
-                              className="w-3.5 h-3.5 rounded-full border border-black/15 shrink-0"
-                              style={{ backgroundColor: t.themeColor }}
-                            />
-                            <span className="truncate">{t.name}</span>
-                          </span>
-                          {selected && <Check className="w-3.5 h-3.5 text-[#18181B] shrink-0" />}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* Background Canvas Style */}
-                <div className="p-5 space-y-3">
-                  <div>
-                    <p className="text-[12.5px] font-semibold text-[#18181B]">Background Canvas</p>
                     <p className="text-[11.5px] text-[#71717A] mt-0.5">
-                      Soft neutral page backdrop while product cards and checkout stay crisp white.
+                      Manage theme colors, background canvas, typography, header, hero, and card styles live.
                     </p>
+                    <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-[#E4E4E7] bg-[#FAFAFA] text-[11px] font-medium text-[#52525B]">
+                        <span
+                          className="w-3 h-3 rounded-full border border-black/15 shrink-0"
+                          style={{ backgroundColor: getEffectivePrimaryHex(resolvedAppearance) }}
+                        />
+                        <span>
+                          Accent:{' '}
+                          {resolvedAppearance.theme.paletteId === 'custom'
+                            ? getEffectivePrimaryHex(resolvedAppearance).toUpperCase()
+                            : resolvedAppearance.theme.paletteId}
+                        </span>
+                      </span>
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-[#E4E4E7] bg-[#FAFAFA] text-[11px] font-medium text-[#52525B]">
+                        <span
+                          className="w-3 h-3 rounded border border-black/15 shrink-0"
+                          style={{
+                            backgroundColor:
+                              SURFACE_OPTIONS.find(
+                                (s) => s.id === resolvedAppearance.theme.surfaceMode
+                              )?.swatch ?? '#FFFFFF',
+                          }}
+                        />
+                        <span>
+                          Surface:{' '}
+                          {SURFACE_OPTIONS.find(
+                            (s) => s.id === resolvedAppearance.theme.surfaceMode
+                          )?.name ?? resolvedAppearance.theme.surfaceMode}
+                        </span>
+                      </span>
+                    </div>
                   </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                    {BACKGROUND_THEMES.map((bg) => {
-                      const selected = bgTheme === bg.id;
-                      return (
-                        <button
-                          key={bg.id}
-                          type="button"
-                          onClick={() => setBgTheme(bg.id)}
-                          className={`px-3 py-2 rounded-lg border text-left flex items-center justify-between gap-2 cursor-pointer transition-all ${
-                            selected
-                              ? 'border-[#18181B] bg-[#FAFAFA] text-[#18181B] ring-1 ring-[#18181B]'
-                              : 'border-[#E4E4E7] bg-white text-[#52525B] hover:border-[#A1A1AA] hover:text-[#18181B]'
-                          }`}
-                        >
-                          <span className="flex items-center gap-2.5 min-w-0">
-                            <span
-                              className="w-6 h-6 rounded-md border border-black/15 flex items-center justify-center shrink-0"
-                              style={{ backgroundColor: bg.swatch }}
-                            >
-                              <span className="w-2.5 h-2.5 rounded-[3px] bg-white border border-black/10" />
-                            </span>
-                            <span className="min-w-0">
-                              <span className="block text-[12px] font-semibold leading-tight truncate">
-                                {bg.name}
-                              </span>
-                              <span className="block text-[10.5px] text-[#71717A] leading-tight truncate mt-0.5">
-                                {bg.hint}
-                              </span>
-                            </span>
-                          </span>
-                          {selected && <Check className="w-3.5 h-3.5 text-[#18181B] shrink-0" />}
-                        </button>
-                      );
-                    })}
-                  </div>
+                  <a
+                    href={`${getStorefrontHref()}?customize=1`}
+                    className="h-9 px-3.5 rounded-lg bg-[#18181B] hover:bg-[#09090B] text-white text-[12px] font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                  >
+                    <SlidersHorizontal className="w-3.5 h-3.5" />
+                    <span>Open Visual Customizer</span>
+                  </a>
                 </div>
               </div>
 

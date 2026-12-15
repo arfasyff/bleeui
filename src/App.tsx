@@ -169,21 +169,44 @@ export default function App() {
   const [storeInfo, setStoreInfo] = useState<StoreInfo | null>(loadInitialStoreInfo);
   const [modifiers, setModifiers] = useState<ModifierGroup[]>([]);
 
-  // Customizable Storefront Configuration & Visual Studio State
+  // Customizable Storefront Configuration & Visual Studio State (Admin-only)
   const [config, setConfig] = useState<StorefrontConfig>(loadInitialConfig);
   const [savedConfigSnapshot, setSavedConfigSnapshot] = useState<string>(() =>
     JSON.stringify(loadInitialConfig())
   );
-  const [isCustomizerOpen, setIsCustomizerOpen] = useState<boolean>(() => {
-    try {
-      return new URLSearchParams(window.location.search).get('customize') === '1';
-    } catch {
-      return false;
-    }
-  });
+  const [canCustomize, setCanCustomize] = useState(false);
+  const [isCustomizerOpen, setIsCustomizerOpen] = useState(false);
   const [previewViewport, setPreviewViewport] = useState<'desktop' | 'mobile'>('desktop');
   const [savingConfig, setSavingConfig] = useState(false);
   const [savedConfigToast, setSavedConfigToast] = useState(false);
+
+  // Only allow logged-in store owners/managers to access the live customizer
+  useEffect(() => {
+    let cancelled = false;
+    adminApi
+      .getAuthStatus()
+      .then((res) => {
+        if (cancelled) return;
+        const allowed =
+          Boolean(res.user) && (res.user?.role === 'owner' || res.user?.role === 'manager');
+        setCanCustomize(allowed);
+        if (allowed) {
+          try {
+            if (new URLSearchParams(window.location.search).get('customize') === '1') {
+              setIsCustomizerOpen(true);
+            }
+          } catch {
+            // Ignore URL errors
+          }
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setCanCustomize(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Navigation State
   const [activeCategoryId, setActiveCategoryId] = useState<CategoryId>(
@@ -450,26 +473,27 @@ export default function App() {
   };
 
   const handleSaveConfig = async () => {
+    if (!canCustomize) return;
     setSavingConfig(true);
-    try {
-      localStorage.setItem(CUSTOM_CONFIG_CACHE_KEY, JSON.stringify(config));
-    } catch {
-      // Ignore storage errors
-    }
     try {
       await adminApi.updateSettings({
         storefrontConfig: config,
         ...(config.theme.paletteId !== 'custom' ? { themeId: config.theme.paletteId } : {}),
         ...(config.theme.surfaceMode !== 'charcoal' ? { bgTheme: config.theme.surfaceMode } : {}),
       });
-    } catch {
-      // If unauthenticated shopper tests customizer locally, keep localStorage state gracefully
-    } finally {
+      try {
+        localStorage.setItem(CUSTOM_CONFIG_CACHE_KEY, JSON.stringify(config));
+      } catch {
+        // Ignore storage errors
+      }
       setSavedConfigSnapshot(JSON.stringify(config));
-      setSavingConfig(false);
       setSavedConfigToast(true);
       showToast('Storefront customization saved');
       window.setTimeout(() => setSavedConfigToast(false), 2000);
+    } catch {
+      showToast('Failed to save customization. Please sign in to admin.');
+    } finally {
+      setSavingConfig(false);
     }
   };
 
@@ -906,8 +930,8 @@ export default function App() {
 
   return (
     <div className="w-full h-dvh flex overflow-hidden bg-[#ECEEF1] font-sans antialiased">
-      {/* Live Visual Customizer Studio Drawer */}
-      {isCustomizerOpen && (
+      {/* Live Visual Customizer Studio Drawer (Admin-only) */}
+      {canCustomize && isCustomizerOpen && (
         <StorefrontCustomizer
           config={config}
           previewViewport={previewViewport}
@@ -1516,8 +1540,8 @@ export default function App() {
         </div>
       </div>
 
-      {/* Floating Right-Edge Studio Trigger (Outside Storefront Chrome) */}
-      {!isCustomizerOpen && (
+      {/* Floating Right-Edge Studio Trigger (Admin-only, Outside Storefront Chrome) */}
+      {canCustomize && !isCustomizerOpen && (
         <button
           type="button"
           onClick={() => setIsCustomizerOpen(true)}
